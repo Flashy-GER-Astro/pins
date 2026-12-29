@@ -63,6 +63,14 @@ check_required_repo_layout() {
   require_file "packaging/systemd/pins.service"
 }
 
+# Ubuntu Server 24.04, MeLE N5105 / 8 GB, from a dedicated Linux checkout:
+#   PINS_PROFILE=mele bash build-and-install-pins-x64.sh
+# Run as the login user with sudo access. The default profile keeps the full build.
+PINS_PROFILE="${PINS_PROFILE:-full}"
+BUILD_JOBS="${BUILD_JOBS:-}"
+TNS_PORT="${TNS_PORT:-5000}"
+NINA_API_PORT="${NINA_API_PORT:-1888}"
+
 BUILD_CONFIGURATION="${BUILD_CONFIGURATION:-Release}"
 TARGET_RUNTIME="${TARGET_RUNTIME:-linux-x64}"
 PLUGIN_TARGET_FRAMEWORK="${PLUGIN_TARGET_FRAMEWORK:-net10.0}"
@@ -199,7 +207,7 @@ compute_source_fingerprint() {
   inputs+=("pins-local:$pins_head")
   inputs+=("pins-branch:$PINS_REPO_BRANCH")
   inputs+=("runtime:$TARGET_RUNTIME")
-  inputs+=("arch:$DEB_ARCH")
+  inputs+=("arch:$DEB_ARCH" "profile:$PINS_PROFILE" "user:$TARGET_USER" "install:$INSTALL_DIRECTORY" "plugins:$PLUGINS_INSTALL_BASE")
   inputs+=("opencvsharp-opencv:$OPENCVSHARP_OPENCV_VERSION")
   inputs+=("phd2-indi:$PHD2_INDI_VERSION")
   inputs+=("indi:$INDI_VERSION")
@@ -231,6 +239,12 @@ compute_source_fingerprint() {
   local item
   for item in "${tracked_sources[@]}"; do
     IFS='|' read -r name url ref <<< "$item"
+    if [[ "$PINS_PROFILE" == mele ]]; then
+      case "$name" in
+        pins-external|touch-plugin|ninaapi|touch-frontend) ;;
+        *) continue ;;
+      esac
+    fi
     local sha
     sha="$(get_remote_sha "$url" "$ref")"
     if [[ -z "$sha" ]]; then
@@ -382,13 +396,22 @@ ensure_repo_root() {
 install_build_prerequisites() {
   log "Installing system build prerequisites"
 
+  local discovery_packages=()
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    discovery_packages=(avahi-daemon avahi-utils)
+  fi
+
   run_as_root apt-get update
   run_as_root apt-get install -y --no-install-recommends \
+    "${discovery_packages[@]}" \
     apt-transport-https \
     autoconf \
     autoconf-archive \
     automake \
     build-essential \
+    python3 \
+    procps \
+    libgdiplus \
     ca-certificates \
     cdbs \
     cmake \
@@ -587,6 +610,11 @@ build_and_install_opencv_required_version() {
     -DOPENCV_GENERATE_PKGCONFIG=ON
   )
 
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    cmake_args+=(-DCPU_BASELINE=SSE4_2 -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF
+      -DBUILD_EXAMPLES=OFF -DBUILD_opencv_python3=OFF -DBUILD_JAVA=OFF)
+  fi
+
   if is_truthy "$OPENCV_EXTRA_MODULES"; then
     wget -O "$opencv_contrib_zip" "https://github.com/opencv/opencv_contrib/archive/refs/tags/${OPENCV_REQUIRED_VERSION}.zip"
     unzip -q "$opencv_contrib_zip" -d "$opencv_src_root"
@@ -595,7 +623,7 @@ build_and_install_opencv_required_version() {
 
   mkdir -p "$opencv_build_dir"
   cmake -S "$opencv_src_dir" -B "$opencv_build_dir" "${cmake_args[@]}"
-  cmake --build "$opencv_build_dir" --parallel "$(nproc)"
+  cmake --build "$opencv_build_dir" --parallel "$BUILD_JOBS"
   run_as_root cmake --install "$opencv_build_dir"
   run_as_root ldconfig
 }
@@ -741,7 +769,7 @@ build_and_install_libxisf() {
     -DUSE_BUNDLED_LIBS=ON \
     -DBUILD_SHARED_LIBS=ON
 
-  cmake --build "$LIBXISF_WORKDIR/build" --parallel "$(nproc)"
+  cmake --build "$LIBXISF_WORKDIR/build" --parallel "$BUILD_JOBS"
   run_as_root cmake --install "$LIBXISF_WORKDIR/build"
   run_as_root ldconfig
 
@@ -778,6 +806,32 @@ ensure_modern_libxisf_if_enabled() {
   log "LibXISF upgraded and validated: $upgraded_header"
 }
 
+build_mele_opencvsharp() {
+  # The 4.11 NuGet binary requires old FFmpeg, TIFF and Tesseract SONAMEs.
+  local version src native
+  version="$(sed -n 's/.*Include="OpenCvSharp4" Version="\([^"]*\)".*/\1/p' NINA/NINA.csproj)"
+  [[ -n "$version" ]] || fail "Missing OpenCvSharp4 version"
+  src="$OPENCVSHARP_WORKDIR/$version"
+  if [[ ! -d "$src/.git" ]]; then
+    git clone --depth 1 --branch "$version" "$OPENCVSHARP_REPO_URL" "$src"
+  fi
+  cmake -S "$src/src" -B "$src/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DOpenCV_DIR="$OPENCV_INSTALL_PREFIX/lib/cmake/opencv4"
+  cmake --build "$src/build" --parallel "$BUILD_JOBS"
+  native="$src/build/OpenCvSharpExtern/libOpenCvSharpExtern.so"
+  python3 - "$native" <<'PY'
+import ctypes
+import sys
+
+cv = ctypes.CDLL(sys.argv[1])
+mat = ctypes.c_void_p()
+if cv.core_Mat_new1(ctypes.byref(mat)) != 0 or not mat.value:
+    sys.exit("OpenCvSharp could not create a Mat")
+cv.core_Mat_delete(mat)
+PY
+  install -m 755 "$native" "NINA/External/$TARGET_RUNTIME/libOpenCvSharpExtern.so"
+}
+
 stage_opencvsharp_runtime_from_nuget() {
   log "Staging OpenCvSharp Linux runtime from NuGet"
 
@@ -812,7 +866,28 @@ stage_opencvsharp_runtime_from_nuget() {
   log "Staged OpenCvSharp runtime library at: $stage_dir/libOpenCvSharpExtern.so"
 }
 
+install_mele_sdk() {
+  # Noble's dotnet-sdk-10.0 can be an older feature band than global.json.
+  local sdk_version installer
+  sdk_version="$(python3 -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')"
+  local sdk_root="$HOME/.dotnet"
+  export PATH="$sdk_root:$PATH"
+  if ! dotnet --version >/dev/null 2>&1; then
+    installer="$(mktemp)"
+    curl -fsSL --retry 3 https://dot.net/v1/dotnet-install.sh -o "$installer"
+    bash "$installer" --version "$sdk_version" --install-dir "$sdk_root" --no-path
+    rm -f "$installer"
+    hash -r
+  fi
+  dotnet --version || fail "No compatible SDK for global.json ($sdk_version)"
+}
+
 install_dotnet_10() {
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    install_mele_sdk
+    return
+  fi
+
   local dotnet_ok="false"
 
   if command -v dotnet >/dev/null 2>&1; then
@@ -930,8 +1005,12 @@ clone_workflow_plugin_repositories() {
   mkdir -p NINA.Plugins
 
   clone_repo_fresh "https://github.com/nitr57/N.I.N.A-Plugin-for-Touch-N-Stars" "NINA.Plugins/Touch-N-Stars" "develop"
-  clone_repo_fresh "https://github.com/nitr57/joko.nina.plugins" "NINA.Plugins/joko.nina.plugins"
   clone_repo_fresh "https://github.com/nitr57/ninaAPI" "NINA.Plugins/ninaAPI"
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    return
+  fi
+
+  clone_repo_fresh "https://github.com/nitr57/joko.nina.plugins" "NINA.Plugins/joko.nina.plugins"
   clone_repo_fresh "https://github.com/nitr57/nina.plugin.phd2tools" "NINA.Plugins/nina.plugin.phd2tools"
   clone_repo_fresh "https://github.com/nitr57/nina.plugin.orbuculum" "NINA.Plugins/nina.plugin.orbuculum"
   clone_repo_fresh "https://github.com/nitr57/nina.plugin.polaralignment" "NINA.Plugins/PolarAlignment"
@@ -951,7 +1030,7 @@ build_and_install_libgpiod() {
   tar -xzf libgpiod-2.2.tar.gz
   pushd libgpiod-2.2 >/dev/null
   ./configure --prefix=/usr --enable-tools=yes --enable-bindings-cxx
-  make -j"$(nproc)"
+  make -j"$BUILD_JOBS"
   run_as_root make install
   run_as_root ldconfig
   popd >/dev/null
@@ -972,7 +1051,7 @@ populate_external_bundle() {
   git clone --depth 1 --branch "$external_repo_branch" "$external_repo_url" "NINA/External"
 
   pushd "NINA/External" >/dev/null
-  git lfs pull || true
+  git lfs pull
   popd >/dev/null
 
   curl -L --fail --retry 3 --retry-delay 5 -o "NINA/External/JPLEPH" "$jpleph_url"
@@ -1010,8 +1089,14 @@ populate_external_bundle() {
   mkdir -p "$runtime_dir/SOFA"
   cp -f "SOFA/SOFA/src/libsofa_c.so" "$runtime_dir/SOFA/libsofa_c.so"
 
-  # Keep only NOVAS and SOFA under the runtime-specific external folder.
-  find "$runtime_dir" -mindepth 1 -maxdepth 1 ! -name 'NOVAS' ! -name 'SOFA' -exec rm -rf {} +
+  # Keep the camera, filter wheel and focuser SDKs for the selected runtime.
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    local lib
+    while IFS= read -r -d '' lib; do
+      LC_ALL=C readelf -h "$lib" | grep 'Machine:.*X86-64' >/dev/null ||
+        fail "Expected an x86-64 ELF library: $lib"
+    done < <(find "$runtime_dir" -type f -name '*.so*' -print0)
+  fi
 
   log "External bundle populated from repository clone into NINA/External"
 }
@@ -1057,13 +1142,21 @@ build_core_pins_package() {
 
   [[ -d "NINA/External" ]] || fail "NINA/External not found"
   mkdir -p "$publish_root/External"
-  rsync -a --exclude='.git' "NINA/External/" "$publish_root/External/"
+  local external_filters=()
+  if [[ "$TARGET_RUNTIME" == linux-x64 ]]; then
+    external_filters+=(--exclude='/linux-arm64/')
+  fi
+  rsync -a --exclude='.git' "${external_filters[@]}" "NINA/External/" "$publish_root/External/"
 
   local opencv_target="$publish_root/OpenCvSharpExtern.so"
   local expected_opencv_so="$publish_root/External/$TARGET_RUNTIME/libOpenCvSharpExtern.so"
   local source_opencv_so=""
 
-  if [[ -f "$opencv_target" ]]; then
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    # Replace the NuGet asset as well as the alias used by P/Invoke.
+    cp -f "$expected_opencv_so" "$publish_root/libOpenCvSharpExtern.so"
+    source_opencv_so="$expected_opencv_so"
+  elif [[ -f "$opencv_target" ]]; then
     source_opencv_so="$opencv_target"
   elif [[ -f "$expected_opencv_so" ]]; then
     source_opencv_so="$expected_opencv_so"
@@ -1104,9 +1197,17 @@ build_core_pins_package() {
   sed -i \
     -e "s|/home/pi/pins|$INSTALL_DIRECTORY|g" \
     -e "s|User=pi|User=$TARGET_USER|g" \
-    -e "s|Group=pi|Group=$TARGET_USER|g" \
+    -e "s|Group=pi|Group=$TARGET_GROUP|g" \
     "$service_path"
-  if [[ -n "$host_multiarch" ]]; then
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    # INDI inherits this path. Putting Ubuntu's multiarch directory first
+    # selects Noble's older libXISF.so.0 despite the locally built version.
+    local library_path="$LIBXISF_INSTALL_PREFIX/lib"
+    if [[ "$OPENCV_INSTALL_PREFIX" != "$LIBXISF_INSTALL_PREFIX" ]]; then
+      library_path+=":$OPENCV_INSTALL_PREFIX/lib"
+    fi
+    sed -i "s|^Environment=\"LD_LIBRARY_PATH=.*|Environment=\"LD_LIBRARY_PATH=$library_path\"|" "$service_path"
+  elif [[ -n "$host_multiarch" ]]; then
     sed -i -e "s|aarch64-linux-gnu|$host_multiarch|g" "$service_path"
   fi
   chmod 644 "$service_path"
@@ -1114,7 +1215,7 @@ build_core_pins_package() {
   cp packaging/debian/postinst "$control_dir/postinst"
   cp packaging/debian/prerm "$control_dir/prerm"
   sed -i \
-    -e "s|chown -R pi:pi|chown -R $TARGET_USER:$TARGET_USER|g" \
+    -e "s|chown -R pi:pi|chown -R $TARGET_USER:$TARGET_GROUP|g" \
     -e "s|/home/pi/pins|$INSTALL_DIRECTORY|g" \
     "$control_dir/postinst"
   chmod 755 "$control_dir/postinst" "$control_dir/prerm"
@@ -1214,7 +1315,7 @@ build_wandereretasdk_package() {
   mkdir -p build
   pushd build >/dev/null
   cmake ..
-  make -j"$(nproc)"
+  make -j"$BUILD_JOBS"
   popd >/dev/null
   popd >/dev/null
 
@@ -1359,9 +1460,9 @@ build_plugin_deb() {
   {
     echo "#!/bin/sh"
     echo "set -e"
-    echo "chown $TARGET_USER:$TARGET_USER \"$(dirname "$PLUGINS_INSTALL_BASE")\" || true"
-    echo "chown $TARGET_USER:$TARGET_USER \"$PLUGINS_INSTALL_BASE\" || true"
-    echo "chown -R $TARGET_USER:$TARGET_USER \"$PLUGINS_INSTALL_BASE/$install_folder\" || true"
+    echo "chown $TARGET_USER:$TARGET_GROUP \"$(dirname "$PLUGINS_INSTALL_BASE")\" || true"
+    echo "chown $TARGET_USER:$TARGET_GROUP \"$PLUGINS_INSTALL_BASE\" || true"
+    echo "chown -R $TARGET_USER:$TARGET_GROUP \"$PLUGINS_INSTALL_BASE/$install_folder\" || true"
     echo "exit 0"
   } > "$control_dir/postinst"
   chmod 755 "$control_dir/postinst"
@@ -1382,7 +1483,11 @@ prepare_touch_n_stars_frontend() {
   git clone --branch develop --single-branch https://github.com/Touch-N-Stars/Touch-N-Stars.git "$tmp_dir"
 
   pushd "$tmp_dir" >/dev/null
-  npm install
+  if [[ "$PINS_PROFILE" == mele && -f package-lock.json ]]; then
+    npm ci
+  else
+    npm install
+  fi
   npm run build
   popd >/dev/null
 
@@ -1403,7 +1508,7 @@ prepare_pins_plugin_sdks() {
   mkdir -p build
   pushd build >/dev/null
   cmake ..
-  make -j"$(nproc)"
+  make -j"$BUILD_JOBS"
   find . -name 'libPowerBoxSDK.so' -exec cp {} "$plugin_dir_abs/extra-libs/PowerBoxSDK.dll" \;
   popd >/dev/null
   popd >/dev/null
@@ -1418,7 +1523,7 @@ prepare_pins_plugin_sdks() {
   mkdir -p build
   pushd build >/dev/null
   cmake ..
-  make -j"$(nproc)"
+  make -j"$BUILD_JOBS"
   find . -name 'libMeteoStationSDK.so' -exec cp {} "$plugin_dir_abs/extra-libs/MeteoStationSDK.dll" \;
   popd >/dev/null
   popd >/dev/null
@@ -1428,12 +1533,28 @@ prepare_pins_plugin_sdks() {
 }
 
 build_plugins() {
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    # Both plugins have post-build copy targets under $HOME. Only dpkg should
+    # install plugins into the login user's profile, once per assembly.
+    local -x NUGET_PACKAGES="${NUGET_PACKAGES:-$HOME/.nuget/packages}"
+    local -x HOME="$ROOT_DIR/artifacts/plugin-home"
+    mkdir -p "$HOME"
+  fi
+
   log "Building plugin Debian packages"
 
   rm -rf "$PLUGIN_DEB_BASE"
   mkdir -p "$PLUGIN_ARTIFACT_DIR"
   mkdir -p "$(dirname "$PLUGIN_FAILURES_FILE")"
   rm -f "$PLUGIN_FAILURES_FILE"
+
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    build_plugin_deb "NINA.Plugins/ninaAPI/ninaAPI/ninaAPI.csproj" "ninaAPI" "pins-plugin-ninaapi"
+    prepare_touch_n_stars_frontend
+    require_file "NINA.Plugins/Touch-N-Stars/Touch-N-Stars/app/index.html"
+    build_plugin_deb "NINA.Plugins/Touch-N-Stars/Touch-N-Stars/Touch-N-Stars.csproj" "Touch-N-Stars" "pins-plugin-touch-n-stars"
+    return
+  fi
 
   build_plugin_deb \
     "NINA.Plugins/joko.nina.plugins/Joko.NINA.Plugins/Joko.NINA.Plugins.HocusFocus/Joko.NINA.Plugins.HocusFocus.csproj" \
@@ -1522,7 +1643,7 @@ build_indi_debian_packages() {
     -DINDI_BUILD_STATIC=OFF \
     "${indi_xisf_args[@]}"
 
-  cmake --build "$indi_src/build" --parallel "$(nproc)"
+  cmake --build "$indi_src/build" --parallel "$BUILD_JOBS"
 
   local package_version="${INDI_VERSION}+${BUILD_NUMBER}"
 
@@ -1609,7 +1730,7 @@ build_indi_debian_packages() {
     echo "Description: INDI core library, server, and drivers built from upstream v$INDI_VERSION"
   } > "$runtime_root/DEBIAN/control"
 
-  if ! find "$lib_root/usr" -type f -name 'lib*.so.*' | grep -q .; then
+  if ! find "$lib_root/usr" -type f -name 'lib*.so.*' -print -quit | grep -q .; then
     rm -rf "$full_stage_dir"
     fail "Expected runtime shared libraries were not staged for libindi1"
   fi
@@ -1807,7 +1928,7 @@ build_phd2_package() {
   cmake -S "$indi_core_src" -B "$indi_core_build" \
     -DCMAKE_INSTALL_PREFIX=/usr \
     -DCMAKE_BUILD_TYPE=Release
-  cmake --build "$indi_core_build" --parallel "$(nproc)"
+  cmake --build "$indi_core_build" --parallel "$BUILD_JOBS"
   run_as_root cmake --install "$indi_core_build"
   run_as_root ldconfig
 
@@ -1853,7 +1974,7 @@ EOF
       -DCMAKE_BUILD_TYPE=Release \
       -DINDI_ROOT="$PHD2_INDI_ROOT" \
       -DCMAKE_PREFIX_PATH="$PHD2_INDI_ROOT:${CMAKE_PREFIX_PATH:-}"; then
-      if cmake --build "$indi_3p_build" --parallel "$(nproc)"; then
+      if cmake --build "$indi_3p_build" --parallel "$BUILD_JOBS"; then
         if run_as_root cmake --install "$indi_3p_build"; then
           run_as_root ldconfig || true
         else
@@ -1889,7 +2010,7 @@ EOF
     export LD_LIBRARY_PATH="$OPENCV_INSTALL_PREFIX/lib:${LD_LIBRARY_PATH:-}"
     export CMAKE_PREFIX_PATH="$OPENCV_INSTALL_PREFIX:${CMAKE_PREFIX_PATH:-}"
     export OpenCV_DIR="$OPENCV_INSTALL_PREFIX/lib/cmake/opencv4"
-    export DEB_BUILD_OPTIONS="nocheck parallel=$(nproc)"
+    export DEB_BUILD_OPTIONS="nocheck parallel=$BUILD_JOBS"
 
     dpkg-buildpackage -b -us -uc -a "$DEB_ARCH"
   )
@@ -1944,14 +2065,28 @@ install_built_packages() {
     [[ -f "$deb" ]] || fail "Missing expected .deb artifact: $deb"
   done
 
-  run_as_root dpkg -i "${unique_debs[@]}" || true
-  run_as_root apt-get -f install -y
-  run_as_root dpkg -i "${unique_debs[@]}"
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    # The manifest contains absolute paths. Resolve dependencies and run
+    # package maintainer scripts once, including on a cached reinstall.
+    run_as_root apt-get install -y --no-remove --reinstall "${unique_debs[@]}"
+  else
+    run_as_root dpkg -i "${unique_debs[@]}" || true
+    run_as_root apt-get -f install -y
+    run_as_root dpkg -i "${unique_debs[@]}"
+  fi
 
   local nina_data_dir="$TARGET_HOME/.local/share/NINA"
   local nina_config_dir="$TARGET_HOME/.config/NINA"
   run_as_root mkdir -p "$nina_data_dir" "$nina_config_dir"
-  run_as_root chown -R "$TARGET_USER:$TARGET_USER" "$nina_data_dir" "$nina_config_dir"
+  run_as_root chown -R "$TARGET_USER:$TARGET_GROUP" "$nina_data_dir" "$nina_config_dir"
+
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    run_as_root systemctl daemon-reload
+    run_as_root systemctl enable pins.service
+    run_as_root systemctl restart pins.service
+    verify_mele_services
+    return
+  fi
 
   local phd2_service_path="/etc/systemd/system/phd2.service"
   if [[ -f "$phd2_service_path" ]]; then
@@ -2007,7 +2142,7 @@ setup_framingassistant_cache() {
     rsync -a "$unzip_dir/" "$FRAMINGASSISTANT_CACHE_DIR/"
   fi
 
-  run_as_root chown -R "$TARGET_USER:$TARGET_USER" "$FRAMINGASSISTANT_CACHE_DIR" || true
+  run_as_root chown -R "$TARGET_USER:$TARGET_GROUP" "$FRAMINGASSISTANT_CACHE_DIR" || true
   rm -rf "$tmp_dir"
 
   log "FramingAssistant cache installed at: $FRAMINGASSISTANT_CACHE_DIR"
@@ -2098,11 +2233,74 @@ print_summary() {
   done
 }
 
+verify_mele_services() {
+  local tool deadline=$((SECONDS + 120))
+  local api="http://127.0.0.1:$NINA_API_PORT/v2/api/application/plugins"
+  local ui="http://127.0.0.1:$TNS_PORT/"
+  local curl_args=(-fs --noproxy '*' --max-time 3)
+  # A running indiserver does not prove its dynamically started drivers can load.
+  local service_env library_path linkage
+  service_env="$(systemctl show pins.service --property=Environment --value)"
+  library_path="$(sed -n 's/^.*LD_LIBRARY_PATH=\([^ ]*\).*/\1/p' <<< "$service_env")"
+  for tool in indiserver indi_simulator_ccd indi_simulator_telescope indi_simulator_focus indi_simulator_wheel indi_simulator_guide; do
+    command -v "$tool" >/dev/null || fail "Missing INDI executable: $tool"
+    linkage="$(LC_ALL=C LD_LIBRARY_PATH="$library_path" ldd -r "$(command -v "$tool")" 2>&1)" ||
+      fail "Could not check $tool: $linkage"
+    if grep -Eq 'not found|undefined symbol:' <<< "$linkage"; then
+      fail "Cannot load $tool with pins.service libraries: $linkage"
+    fi
+  done
+
+  while (( SECONDS < deadline )); do
+    if systemctl is-active --quiet pins.service &&
+       curl "${curl_args[@]}" -X POST 'http://127.0.0.1:4782/hubs/notifications/negotiate?negotiateVersion=1' | grep -i 'connectionId' >/dev/null &&
+       curl "${curl_args[@]}" "$api" | python3 -c '
+import json, sys
+try:
+    result = json.load(sys.stdin)
+    ready = result.get("Success") and {"ninaAPI", "Touch-N-Stars"}.issubset(result.get("Response") or [])
+except (ValueError, TypeError, AttributeError):
+    ready = False
+sys.exit(0 if ready else 1)' &&
+       curl "${curl_args[@]}" "$ui" | grep -i '<html' >/dev/null; then
+      log "PINS, ninaAPI and Touch-N-Stars ready. Open http://$(hostname):$TNS_PORT/"
+      return
+    fi
+    sleep 3
+  done
+
+  fail "PINS startup failed. Check journalctl -u pins.service -n 100 and ports 4782, $NINA_API_PORT and $TNS_PORT."
+}
+
+configure_profile() {
+  case "$PINS_PROFILE" in
+    full) BUILD_JOBS="${BUILD_JOBS:-$(nproc)}" ;;
+    mele)
+      [[ "$TARGET_RUNTIME" == linux-x64 && "$DEB_ARCH" == amd64 && "$(dpkg --print-architecture)" == amd64 ]] ||
+        fail "MeLE requires linux-x64 on amd64"
+      # shellcheck source=/dev/null
+      source /etc/os-release
+      [[ "$ID" == ubuntu && "$VERSION_ID" == 24.04 ]] || fail "MeLE requires Ubuntu 24.04"
+      [[ "$EUID" != 0 && "$TARGET_USER" == "$(id -un)" ]] || fail "Run as the target login user with sudo access"
+      [[ -d /run/systemd/system ]] || fail "MeLE requires a running systemd"
+      BUILD_JOBS="${BUILD_JOBS:-2}"
+      SETUP_RUNTIME_PREREQS=false
+      ;;
+    *) fail "PINS_PROFILE must be full or mele" ;;
+  esac
+
+  [[ "$BUILD_JOBS" =~ ^[1-9][0-9]*$ ]] || fail "BUILD_JOBS must be a positive integer"
+  TARGET_GROUP="$(id -gn "$TARGET_USER")" || fail "Unknown user: $TARGET_USER"
+  export DOTNET_PROCESSOR_COUNT="$BUILD_JOBS"
+  log "Build profile: $PINS_PROFILE ($BUILD_JOBS jobs)"
+}
+
 main() {
   if [[ "$(uname -s)" != "Linux" ]]; then
     fail "This script must be run on Linux (Ubuntu expected)"
   fi
 
+  configure_profile
   if [[ "$(dpkg --print-architecture)" != "$DEB_ARCH" ]]; then
     warn "Host architecture is $(dpkg --print-architecture), but DEB_ARCH is $DEB_ARCH"
   fi
@@ -2119,26 +2317,36 @@ main() {
   fi
 
   install_build_prerequisites
+  install_dotnet_10
   ensure_opencv_required_version
   ensure_modern_libxisf_if_enabled
-  install_dotnet_10
   install_node_22
   print_tool_versions
 
   update_submodules_except_external
   clone_workflow_plugin_repositories
 
-  build_and_install_libgpiod
+  if [[ "$PINS_PROFILE" == full ]]; then
+    build_and_install_libgpiod
+  fi
   populate_external_bundle
-  stage_opencvsharp_runtime_from_nuget
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    build_mele_opencvsharp
+  else
+    stage_opencvsharp_runtime_from_nuget
+  fi
 
   determine_versions
   build_core_pins_package
-  build_pinsdaemon_package
-  build_wandereretasdk_package
+  if [[ "$PINS_PROFILE" == full ]]; then
+    build_pinsdaemon_package
+    build_wandereretasdk_package
+  fi
   build_plugins
   build_indi_debian_packages
-  build_phd2_package
+  if [[ "$PINS_PROFILE" == full ]]; then
+    build_phd2_package
+  fi
   if is_truthy "$CREATE_FIRMWARE_BUNDLE"; then
     create_firmware_bundle
   else
@@ -2151,4 +2359,6 @@ main() {
   print_summary
 }
 
-main "$@"
+if [[ "${BASH_SOURCE[0]:-}" == "$0" || -z "${BASH_SOURCE[0]:-}" ]]; then
+  main "$@"
+fi
