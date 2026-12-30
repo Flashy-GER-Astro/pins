@@ -81,7 +81,7 @@ if [[ -z "$TARGET_HOME" ]]; then
   TARGET_HOME="/home/$TARGET_USER"
 fi
 
-PINS_REPO_URL="${PINS_REPO_URL:-https://github.com/acocalypso/pins.git}"
+PINS_REPO_URL="${PINS_REPO_URL:-https://github.com/Flashy-GER-Astro/pins.git}"
 PINS_REPO_BRANCH="${PINS_REPO_BRANCH:-develop}"
 PINS_WORKDIR="${PINS_WORKDIR:-$TARGET_HOME/pins-build-src}"
 AUTO_CLONE_PINS_REPO="${AUTO_CLONE_PINS_REPO:-true}"
@@ -204,7 +204,14 @@ compute_source_fingerprint() {
   local unresolved=0
   local inputs=()
 
-  inputs+=("pins-local:$pins_head")
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    local tree
+    tree="$(mele_source_hash)" || fail "Could not hash MeLE build inputs"
+    inputs+=("tree:$tree" "config:$BUILD_CONFIGURATION" "xisf:$INDI_ENABLE_XISF:$LIBXISF_INSTALL_PREFIX"
+             "opencv:$OPENCV_REQUIRED_VERSION:$OPENCV_INSTALL_PREFIX" "group:$TARGET_GROUP")
+  else
+    inputs+=("pins-local:$pins_head")
+  fi
   inputs+=("pins-branch:$PINS_REPO_BRANCH")
   inputs+=("runtime:$TARGET_RUNTIME")
   inputs+=("arch:$DEB_ARCH" "profile:$PINS_PROFILE" "user:$TARGET_USER" "install:$INSTALL_DIRECTORY" "plugins:$PLUGINS_INSTALL_BASE")
@@ -217,10 +224,6 @@ compute_source_fingerprint() {
     local script_hash
     script_hash="$(sha256sum "$script_path" | awk '{print $1}')"
     inputs+=("script:$script_hash")
-  fi
-
-  if [[ "$PINS_PROFILE" == mele ]]; then
-    inputs+=("mele:$(sha256sum packaging/mele/* | sha256sum)")
   fi
 
   local tracked_sources=(
@@ -243,12 +246,8 @@ compute_source_fingerprint() {
   local item
   for item in "${tracked_sources[@]}"; do
     IFS='|' read -r name url ref <<< "$item"
-    if [[ "$PINS_PROFILE" == mele ]]; then
-      case "$name" in
-        pins-external|touch-plugin|ninaapi|touch-frontend) ;;
-        *) continue ;;
-      esac
-    fi
+    # MeLE revisions are pinned in packaging/mele/build.sh, included in the hash.
+    [[ "$PINS_PROFILE" != mele ]] || break
     local sha
     sha="$(get_remote_sha "$url" "$ref")"
     if [[ -z "$sha" ]]; then
@@ -314,6 +313,11 @@ try_reuse_successful_build() {
       return 1
     fi
   done
+
+  if [[ "$PINS_PROFILE" == mele ]] && ! mele_native_ready; then
+    warn "Native prerequisites missing or incompatible, rebuilding"
+    return 1
+  fi
 
   BUILT_DEBS=()
   for deb in "${previous_debs[@]}"; do
@@ -400,14 +404,17 @@ ensure_repo_root() {
 install_build_prerequisites() {
   log "Installing system build prerequisites"
 
-  local discovery_packages=()
+  local profile_packages=()
   if [[ "$PINS_PROFILE" == mele ]]; then
-    discovery_packages=(avahi-daemon avahi-utils python3-venv)
+    profile_packages=(avahi-daemon avahi-utils python3-venv liblz4-dev libpugixml-dev)
+  else
+    profile_packages=(devscripts default-jre-headless dkms equivs libboost-all-dev liblimesuite-dev
+                      libopencv-dev librtlsdr-dev libwxgtk3.2-dev libxisf-dev wx-common wx3.2-i18n)
   fi
 
   run_as_root apt-get update
   run_as_root apt-get install -y --no-install-recommends \
-    "${discovery_packages[@]}" \
+    "${profile_packages[@]}" \
     apt-transport-https \
     autoconf \
     autoconf-archive \
@@ -421,11 +428,7 @@ install_build_prerequisites() {
     cmake \
     curl \
     debhelper \
-    devscripts \
-    default-jre-headless \
-    dkms \
     dpkg-dev \
-    equivs \
     fakeroot \
     fxload \
     gettext \
@@ -434,7 +437,6 @@ install_build_prerequisites() {
     gnupg \
     libavdevice-dev \
     libboost-regex-dev \
-    libboost-all-dev \
     libcfitsio-dev \
     libczmq-dev \
     libcurl4-gnutls-dev \
@@ -454,12 +456,9 @@ install_build_prerequisites() {
     libjpeg-dev \
     libjsoncpp-dev \
     libkrb5-dev \
-    liblimesuite-dev \
     libnova-dev \
-    libopencv-dev \
     libpng-dev \
     libraw-dev \
-    librtlsdr-dev \
     libssl-dev \
     libtesseract-dev \
     libtheora-dev \
@@ -469,9 +468,7 @@ install_build_prerequisites() {
     libusb-1.0-0-dev \
     libusb-dev \
     libv4l-dev \
-    libwxgtk3.2-dev \
     libx11-dev \
-    libxisf-dev \
     libzstd-dev \
     libzmq3-dev \
     libwebp-dev \
@@ -481,8 +478,6 @@ install_build_prerequisites() {
     rsync \
     unzip \
     wget \
-    wx-common \
-    wx3.2-i18n \
     zip \
     zlib1g-dev
 }
@@ -762,10 +757,9 @@ libxisf_supports_required_api() {
 build_and_install_libxisf() {
   log "Building LibXISF from source"
 
-  rm -rf "$LIBXISF_WORKDIR"
   mkdir -p "$(dirname "$LIBXISF_WORKDIR")"
 
-  git clone --depth 1 --branch "$LIBXISF_BRANCH" "$LIBXISF_REPO_URL" "$LIBXISF_WORKDIR"
+  clone_repo_fresh "$LIBXISF_REPO_URL" "$LIBXISF_WORKDIR" "$LIBXISF_BRANCH"
 
   cmake -S "$LIBXISF_WORKDIR" -B "$LIBXISF_WORKDIR/build" \
     -DCMAKE_BUILD_TYPE=Release \
@@ -883,6 +877,9 @@ install_mele_sdk() {
     rm -f "$installer"
     hash -r
   fi
+  if [[ "$(command -v dotnet)" == "$sdk_root/dotnet" ]]; then
+    export DOTNET_ROOT="$sdk_root"
+  fi
   dotnet --version || fail "No compatible SDK for global.json ($sdk_version)"
 }
 
@@ -996,7 +993,11 @@ clone_repo_fresh() {
   local branch="${3:-}"
 
   rm -rf "$dir"
-  if [[ -n "$branch" ]]; then
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    clone_mele_revision "$url" "$dir"
+  elif [[ "$dir" == NINA/External || "$dir" == "$LIBXISF_WORKDIR" ]]; then
+    git clone --depth 1 --branch "$branch" "$url" "$dir"
+  elif [[ -n "$branch" ]]; then
     git clone --branch "$branch" --single-branch "$url" "$dir"
   else
     git clone "$url" "$dir"
@@ -1043,6 +1044,17 @@ build_and_install_libgpiod() {
   rm -rf "$tmp_dir"
 }
 
+build_sofa_shared() {
+  local sources=(./*.c)
+  printf '%s\0' "${sources[@]}" | grep -zvxF './t_sofa_c.c' |
+    xargs -0 -P "$BUILD_JOBS" -n 1 gcc -fPIC -O2 -c
+  local objects=() src
+  for src in "${sources[@]}"; do
+    [[ "$src" == ./t_sofa_c.c ]] || objects+=("${src%.c}.o")
+  done
+  gcc -shared -o libsofa_c.so "${objects[@]}" -lm
+}
+
 populate_external_bundle() {
   log "Populating NINA/External from repository clone and source builds"
 
@@ -1051,8 +1063,7 @@ populate_external_bundle() {
   local jpleph_url="https://github.com/isbeorn/nina.external/raw/refs/heads/master/JPLEPH"
   local runtime_dir="NINA/External/$TARGET_RUNTIME"
 
-  rm -rf "NINA/External"
-  git clone --depth 1 --branch "$external_repo_branch" "$external_repo_url" "NINA/External"
+  clone_repo_fresh "$external_repo_url" "NINA/External" "$external_repo_branch"
 
   pushd "NINA/External" >/dev/null
   git lfs pull
@@ -1075,19 +1086,9 @@ populate_external_bundle() {
 
   [[ -f "NINA/External/JPLEPH" ]] || fail "NINA/External/JPLEPH not found"
 
-  # SOFA makefile builds a static library by default, so build a shared object explicitly.
+  # Build only the PIC objects needed by the shared library.
   pushd "SOFA/SOFA/src" >/dev/null
-  make clean || true
-  make
-  rm -f ./*.o libsofa_c.so
-  local src
-  for src in ./*.c; do
-    if [[ "$(basename "$src")" == "t_sofa_c.c" ]]; then
-      continue
-    fi
-    gcc -fPIC -O2 -c "$src"
-  done
-  gcc -shared -o libsofa_c.so ./*.o -lm
+  build_sofa_shared
   popd >/dev/null
 
   mkdir -p "$runtime_dir/SOFA"
@@ -1154,7 +1155,7 @@ build_core_pins_package() {
   local source_opencv_so=""
 
   if [[ "$PINS_PROFILE" == mele ]]; then
-    # Replace the NuGet asset as well as the alias used by P/Invoke.
+    # Supply both native library names from the Ubuntu build.
     cp -f "$expected_opencv_so" "$publish_root/libOpenCvSharpExtern.so"
     source_opencv_so="$expected_opencv_so"
   elif [[ -f "$opencv_target" ]]; then
@@ -1492,7 +1493,7 @@ prepare_touch_n_stars_frontend() {
   local tmp_dir="$plugin_dir/frontend-build"
 
   rm -rf "$tmp_dir" "$plugin_dir/app"
-  git clone --branch develop --single-branch https://github.com/Touch-N-Stars/Touch-N-Stars.git "$tmp_dir"
+  clone_repo_fresh https://github.com/Touch-N-Stars/Touch-N-Stars.git "$tmp_dir" develop
 
   pushd "$tmp_dir" >/dev/null
   if [[ "$PINS_PROFILE" == mele && -f package-lock.json ]]; then
@@ -2207,6 +2208,9 @@ setup_astap() {
 }
 
 setup_runtime_prerequisites() {
+  if [[ "$PINS_PROFILE" == mele ]] && is_truthy "${MELE_OFFLINE_SKY_MAP:-false}"; then
+    setup_framingassistant_cache
+  fi
   if ! is_truthy "$SETUP_RUNTIME_PREREQS"; then
     log "Skipping runtime prerequisites setup"
     return
@@ -2282,6 +2286,7 @@ verify_mele_services() {
     fi
   done
 
+  astap_cli -h >/dev/null || fail "ASTAP CLI failed its startup check"
   while (( SECONDS < deadline )); do
     if systemctl is-active --quiet pins.service &&
        systemctl is-active --quiet sysupdate-api.service &&
@@ -2317,6 +2322,7 @@ configure_profile() {
       [[ "$EUID" != 0 && "$TARGET_USER" == "$(id -un)" ]] || fail "Run as the target login user with sudo access"
       [[ -d /run/systemd/system ]] || fail "MeLE requires a running systemd"
       BUILD_JOBS="${BUILD_JOBS:-2}"
+      export UseSystemOpenCvSharp=true
       SETUP_RUNTIME_PREREQS=false
       ;;
     *) fail "PINS_PROFILE must be full or mele" ;;
@@ -2342,6 +2348,7 @@ main() {
   if [[ "$PINS_PROFILE" == mele ]]; then
     # shellcheck source=packaging/mele/build.sh
     source packaging/mele/build.sh
+    start_mele_build_session
   fi
 
   compute_source_fingerprint

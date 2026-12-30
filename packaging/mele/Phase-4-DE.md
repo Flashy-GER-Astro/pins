@@ -18,6 +18,7 @@ grep PRETTY_NAME /etc/os-release
 dpkg --print-architecture
 whoami
 free -h
+swapon --show
 df -h / /home /tmp
 sudo apt update
 sudo apt install git git-lfs openssh-server curl tmux usbutils pciutils
@@ -28,7 +29,8 @@ sudo ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 
 Erwartet werden Ubuntu 24.04.x, amd64 und ein Benutzer außer root. Für den
 Quellbuild vorsorglich 30 GB freien Platz einplanen, zusätzlich Platz für Bilder.
-Benutzer, LAN-IP und SSH-Fingerabdruck notieren. Nur im vertrauenswürdigen
+Bei 8 GB RAM sind 2–4 GB Swap als Reserve sinnvoll. Bei wenig Speicher
+mit `BUILD_JOBS=1` starten. Benutzer, LAN-IP und SSH-Fingerabdruck notieren. Nur im vertrauenswürdigen
 lokalen Netz arbeiten. Keine Ports ins Internet weiterleiten.
 
 ## 2. Auf dem MeLE anmelden
@@ -83,11 +85,17 @@ parallele Build-Jobs und richtet unter anderem INDI, ASTAP und D20 ein.
 
 ```bash
 cd "$HOME/pins-mele-src" || exit
-sudo -v
 set -o pipefail
 PINS_PROFILE=mele AUTO_CLONE_PINS_REPO=false bash build-and-install-pins-x64.sh 2>&1 | tee "$HOME/pins-build.log"
 echo "Build-Status $?"
 ```
+
+Das Skript aktualisiert die sudo-Anmeldung während des Builds minütlich.
+Mit `MELE_SUDO_KEEPALIVE=false` lässt sich das abschalten. Dann bei späteren
+Passwortabfragen wieder zur Sitzung wechseln. Für den optionalen Download
+der Offline-Himmelskarten `MELE_OFFLINE_SKY_MAP=true` vor `PINS_PROFILE=mele`
+setzen. Das ersetzt den vorhandenen Karten-Cache. ASTAP und D20 sind unabhängig
+davon. `REUSE_SUCCESSFUL_BUILD=false` erzwingt einen neuen Paketbau.
 
 Nur bei Status 0 fortfahren. Bei SSH-Abbruch erneut anmelden und mit
 `tmux attach -t pins` zurückkehren. Keinen zweiten Build parallel starten.
