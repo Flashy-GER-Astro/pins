@@ -1,4 +1,21 @@
+# shellcheck shell=bash
 # Sourced by build-and-install-pins-x64.sh for PINS_PROFILE=mele only.
+prepare_mele_home() {
+  # dpkg creates missing parents as root. Repair only these directories on upgrade.
+  local path
+  for path in "$TARGET_HOME/.local" "$TARGET_HOME/.local/share" "$TARGET_HOME/.config" \
+              "$TARGET_HOME/.local/share/NINA" "$TARGET_HOME/.config/NINA"; do
+    [[ ! -L "$path" ]] || fail "Refusing to change symlink: $path"
+    if [[ ! -e "$path" ]]; then
+      run_as_root runuser -u "$TARGET_USER" -- mkdir -p "$path"
+    elif [[ -d "$path" && "$(stat -c %u "$path")" == 0 ]]; then
+      run_as_root chown -h --from=root "$TARGET_USER:$TARGET_GROUP" "$path"
+    fi
+    run_as_root runuser -u "$TARGET_USER" -- test -w "$path" ||
+      fail "Cannot write to $path as $TARGET_USER"
+  done
+}
+
 build_mele_system_package() {
   local revision=255117eee7e58f016a7a19db5e598c973d652847
   local work="$ROOT_DIR/artifacts/mele-system" src stage app deb

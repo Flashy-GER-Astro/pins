@@ -2,8 +2,12 @@
 set -euo pipefail
 
 if [[ "$1" == remove ]]; then
-  systemctl disable --now pins-mele-fallback.timer sysupdate-api.service
-  pins-mele samba-off
+  if [[ -d /run/systemd/system ]]; then
+    systemctl disable --now pins-mele-fallback.timer sysupdate-api.service || true
+  fi
+  if command -v pins-mele >/dev/null; then
+    pins-mele samba-off
+  fi
   if [[ "$(readlink /usr/local/bin/astap_cli || true)" == /usr/bin/astap_cli ]]; then
     unlink /usr/local/bin/astap_cli
   fi

@@ -75,10 +75,10 @@ fallback() {
 
 samba() {
   local conf=/etc/samba/smb.conf share=/etc/samba/pins-mele.conf account home folder
-  account="$(cat /etc/pins-mele/account)"
-  home="$(getent passwd "$account" | cut -d: -f6)"
-  [[ -n "$home" && "$home" == /* ]] || die "No home for $account"
   if [[ "$1" == samba-on ]]; then
+    account="$(cat /etc/pins-mele/account)"
+    home="$(getent passwd "$account" | cut -d: -f6)"
+    [[ -n "$home" && "$home" == /* ]] || die "No home for $account"
     folder="${2:-$home/Documents/N.I.N.A}"
     [[ "$folder" == "$home/"* && "$folder" =~ ^[a-zA-Z0-9._/\ -]+$ && "$(realpath -m "$folder")" == "$folder" ]] ||
       die "Choose an absolute, non-symlink image directory below $home"
@@ -108,8 +108,8 @@ EOF
     sed -i '\|^include = /etc/samba/pins-mele\.conf$|d' "$conf"
     rm -f "$share"
   fi
-  if systemctl is-active --quiet smbd; then
-    systemctl reload smbd
+  if [[ -d /run/systemd/system ]] && systemctl is-active --quiet smbd; then
+    systemctl reload smbd || echo "Could not reload smbd" >&2
   fi
 }
 

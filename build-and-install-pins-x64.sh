@@ -1123,9 +1123,6 @@ build_core_pins_package() {
   log "Building PINS core for $TARGET_RUNTIME"
 
   local publish_root="$PUBLISH_DIRECTORY/$TARGET_RUNTIME"
-  local host_multiarch
-  host_multiarch="$(dpkg-architecture -qDEB_HOST_MULTIARCH 2>/dev/null || true)"
-
   dotnet restore NINA/NINA.csproj -r "$TARGET_RUNTIME"
   dotnet restore System.Windows.Compat/System.Windows.Compat.csproj
 
@@ -1187,6 +1184,20 @@ build_core_pins_package() {
   [[ -f "$compat_dll" ]] || fail "Compat build missing at $compat_dll"
   cp -f "$compat_dll" "$PACKAGE_ROOT/pins/System.Windows.dll"
 
+  CORE_EXCLUDES_FILE="artifacts/core_excludes.txt"
+  mkdir -p artifacts
+  (
+    cd "$publish_root"
+    find . -type f -printf "%P\n"
+  ) > "$CORE_EXCLUDES_FILE"
+
+  package_core_pins
+}
+
+package_core_pins() {
+  local host_multiarch
+  host_multiarch="$(dpkg-architecture -qDEB_HOST_MULTIARCH 2>/dev/null || true)"
+
   local deb_root="$DEB_ROOT"
   local install_root="$deb_root/${INSTALL_DIRECTORY#/}"
   local control_dir="$deb_root/DEBIAN"
@@ -1216,11 +1227,11 @@ build_core_pins_package() {
   fi
   chmod 644 "$service_path"
 
-  cp packaging/debian/postinst "$control_dir/postinst"
+  cp packaging/mele/core-postinst "$control_dir/postinst"
   cp packaging/debian/prerm "$control_dir/prerm"
   sed -i \
-    -e "s|chown -R pi:pi|chown -R $TARGET_USER:$TARGET_GROUP|g" \
-    -e "s|/home/pi/pins|$INSTALL_DIRECTORY|g" \
+    -e "s|@OWNER@|$TARGET_USER:$TARGET_GROUP|g" \
+    -e "s|@INSTALL@|$INSTALL_DIRECTORY|g" \
     "$control_dir/postinst"
   chmod 755 "$control_dir/postinst" "$control_dir/prerm"
 
@@ -1235,6 +1246,10 @@ build_core_pins_package() {
     echo "Architecture: $DEB_ARCH"
     echo "Maintainer: PINS Team"
     echo "Installed-Size: $installed_size"
+    # P/Invoke loads the unversioned .so links supplied by Ubuntu's dev packages.
+    if [[ "$PINS_PROFILE" == mele ]]; then
+      echo "Depends: libc6, libstdc++6, libgcc-s1, libicu74, libssl3t64, zlib1g, libusb-1.0-0, libcfitsio-dev, libraw-dev, libgphoto2-dev, indi-bin, systemd"
+    fi
     echo "Description: Pins build for Ubuntu x64"
   } > "$control_dir/control"
 
@@ -1242,13 +1257,6 @@ build_core_pins_package() {
   dpkg-deb --root-owner-group --build "$deb_root" "$deb_path"
   sha256sum "$deb_path" > "$deb_path.sha256"
   record_built_deb "$deb_path"
-
-  CORE_EXCLUDES_FILE="artifacts/core_excludes.txt"
-  mkdir -p artifacts
-  (
-    cd "$publish_root"
-    find . -type f -printf "%P\n"
-  ) > "$CORE_EXCLUDES_FILE"
 
   log "Built core package: $deb_path"
 }
@@ -1649,6 +1657,11 @@ build_indi_debian_packages() {
 
   cmake --build "$indi_src/build" --parallel "$BUILD_JOBS"
 
+  package_indi_debs "$indi_src"
+}
+
+package_indi_debs() {
+  local indi_src="$1"
   local package_version="${INDI_VERSION}+${BUILD_NUMBER}"
 
   local deb_root_base="$INDI_DEB_ROOT"
@@ -1687,8 +1700,8 @@ build_indi_debian_packages() {
 
     mkdir -p "$lib_dir"
     if [[ -d "$runtime_dir" ]]; then
-      find "$runtime_dir" -maxdepth 1 -type f -name 'lib*.so.*' -exec cp -a {} "$lib_dir/" \;
-      find "$runtime_dir" -maxdepth 1 -type f -name 'lib*.so.*' -delete
+      find "$runtime_dir" -maxdepth 1 \( -type f -o -type l \) -name 'lib*.so.*' -exec cp -a {} "$lib_dir/" \;
+      find "$runtime_dir" -maxdepth 1 \( -type f -o -type l \) -name 'lib*.so.*' -delete
       find "$runtime_dir" -maxdepth 1 -type l -name 'lib*.so' -delete
       find "$runtime_dir" -maxdepth 1 -type f -name 'lib*.so' -delete
       find "$runtime_dir" -maxdepth 1 -type f -name 'lib*.a' -delete
@@ -1750,7 +1763,8 @@ build_indi_debian_packages() {
     echo "Architecture: $DEB_ARCH"
     echo "Maintainer: PINS Team"
     echo "Depends: libc6, libstdc++6"
-    echo "Replaces: libindi1 (<< $INDI_VERSION)"
+    echo "Replaces: libindi1 (<< $INDI_VERSION), indi-bin (<< $package_version)"
+    echo "Breaks: indi-bin (<< $package_version)"
     echo "Installed-Size: $lib_installed_size"
     echo "Description: INDI runtime shared libraries built from upstream v$INDI_VERSION"
   } > "$lib_root/DEBIAN/control"
@@ -1845,6 +1859,7 @@ build_indi_debian_packages() {
   sha256sum "$runtime_output" > "$runtime_output.sha256"
   record_built_deb "$runtime_output"
 
+  echo "activate-noawait ldconfig" > "$lib_root/DEBIAN/triggers"
   dpkg-deb --root-owner-group --build "$lib_root" "$lib_output"
   sha256sum "$lib_output" > "$lib_output.sha256"
   record_built_deb "$lib_output"
@@ -2070,6 +2085,7 @@ install_built_packages() {
   done
 
   if [[ "$PINS_PROFILE" == mele ]]; then
+    prepare_mele_home
     # The manifest contains absolute paths. Resolve dependencies and run
     # package maintainer scripts once, including on a cached reinstall.
     run_as_root apt-get install -y --no-remove --no-install-recommends --reinstall "${unique_debs[@]}"
@@ -2247,6 +2263,16 @@ verify_mele_services() {
   local service_env library_path linkage
   service_env="$(systemctl show pins.service --property=Environment --value)"
   library_path="$(sed -n 's/^.*LD_LIBRARY_PATH=\([^ ]*\).*/\1/p' <<< "$service_env")"
+  for tool in "$INSTALL_DIRECTORY/libOpenCvSharpExtern.so" \
+              "$INSTALL_DIRECTORY/External/linux-x64/NOVAS/libnovas_c.so" \
+              "$INSTALL_DIRECTORY/External/linux-x64/SOFA/libsofa_c.so"; do
+    linkage="$(LC_ALL=C LD_LIBRARY_PATH="$library_path" ldd -r "$tool" 2>&1)" ||
+      fail "Could not check $tool: $linkage"
+    if grep -Eq 'not found|undefined symbol:' <<< "$linkage"; then
+      fail "Cannot load $tool with pins.service libraries: $linkage"
+    fi
+  done
+
   for tool in indiserver indi_simulator_ccd indi_simulator_telescope indi_simulator_focus indi_simulator_wheel indi_simulator_guide; do
     command -v "$tool" >/dev/null || fail "Missing INDI executable: $tool"
     linkage="$(LC_ALL=C LD_LIBRARY_PATH="$library_path" ldd -r "$(command -v "$tool")" 2>&1)" ||
