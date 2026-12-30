@@ -114,7 +114,7 @@ namespace NINA.ViewModel {
                             ImageSaved?.Invoke(this,
                                   new ImageSavedEventArgs() {
                                       MetaData = item.Data.MetaData,
-                                      PathToImage = new Uri(path),
+                                      PathToImage = new Uri(System.IO.Path.GetFullPath(path)),
                                       Image = preparedData?.Image,
                                       FileType = profileService.ActiveProfile.ImageFileSettings.FileType,
                                       Statistics = stats,

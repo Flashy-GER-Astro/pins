@@ -14,7 +14,10 @@ build_mele_drivers() {
   rm -rf "$stage" "$prefix" "$core"
   mkdir -p "$stage/DEBIAN" "$prefix" "$core"
   cp -a "$INDI_DEB_ROOT"/{lib,dev}/usr/. "$core/"
-  for component in libasi libplayerone libsvbony libtoupcam libastroasis libqhy; do
+  # PINS also probes native camera SDKs independently of the selected INDI drivers.
+  local sdks=(libasi libplayerone libsvbony libtoupcam libastroasis libqhy
+              libatik libaltaircam libmallincam libnncam libogmacam libomegonprocam libsvbonycam)
+  for component in "${sdks[@]}"; do
     local firmware=()
     if [[ "$component" == libqhy ]]; then
       firmware=(-DINDI_INSTALL_FIRMWARE=OFF)
@@ -44,11 +47,12 @@ build_mele_drivers() {
     cmake --build "$work/indi-$component" --parallel "$BUILD_JOBS"
     DESTDIR="$stage" cmake --install "$work/indi-$component"
   done
-  package_mele_drivers "$stage" "$prefix" "$src"
+  package_mele_drivers "$stage" "$prefix" "$src" "${sdks[@]}"
 }
 
 package_mele_drivers() {
   local stage="$1" prefix="$2" src="$3"
+  shift 3
   local fx="$ROOT_DIR/artifacts/src/libusb-fx" private="$stage/usr/lib/pins-indi"
   local rules="$stage/usr/lib/udev/rules.d" docs="$stage/usr/share/doc/pins-mele-indi"
   local version="$INDI_VERSION+$BUILD_NUMBER" component
@@ -71,7 +75,7 @@ package_mele_drivers() {
   )
   cp "$fx"/examples/{fxload.c,ezusb.c,ezusb.h} "$docs/"
   cp "$src/LICENSE" "$docs/"
-  for component in libasi libplayerone libsvbony libtoupcam libastroasis libqhy \
+  for component in "$@" \
                    indi-asi indi-playerone indi-svbony indi-toupbase indi-astroasis indi-qhy indi-gphoto indi-eqmod; do
     cp "$src/debian/$component/"*copyright "$docs/$component.copyright"
   done

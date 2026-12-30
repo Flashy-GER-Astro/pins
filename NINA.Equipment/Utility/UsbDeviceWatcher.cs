@@ -12,6 +12,7 @@ namespace NINA.Equipment.Utility {
         private Dictionary<string, UsbDeviceInfo> _currentDevices;
         private CancellationTokenSource _cancellationTokenSource;
         private Task _monitoringTask;
+        private bool _missingUsbPathReported;
         private const int POLL_INTERVAL_MS = 1000; // Check for device changes every second
 
         public event EventHandler<UsbDeviceEventArgs> DeviceInserted;
@@ -85,10 +86,15 @@ namespace NINA.Equipment.Utility {
                 var usbDevicesPath = "/sys/bus/usb/devices";
                 
                 if (!Directory.Exists(usbDevicesPath)) {
-                    Logger.Warning($"USB devices path not found: {usbDevicesPath}");
+                    if (!_missingUsbPathReported) {
+                        Logger.Warning($"USB devices path not found: {usbDevicesPath}");
+                        _missingUsbPathReported = true;
+                    }
+
                     return devices;
                 }
 
+                _missingUsbPathReported = false;
                 var deviceDirs = Directory.GetDirectories(usbDevicesPath)
                     .Where(d => {
                         var name = Path.GetFileName(d);

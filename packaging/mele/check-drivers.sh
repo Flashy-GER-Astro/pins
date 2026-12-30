@@ -4,6 +4,18 @@ set -euo pipefail
 env_line="$(systemctl show pins.service -p Environment --value)"
 export LD_LIBRARY_PATH="${env_line#*LD_LIBRARY_PATH=}"
 LD_LIBRARY_PATH="${LD_LIBRARY_PATH%% *}"
+python3 - <<'PY'
+import ctypes
+
+for sdk in ("atikcameras", "altaircam", "mallincam", "nncam", "ogmacam",
+            "omegonprocam", "svbonycam", "qhyccd", "PlayerOneCamera",
+            "PlayerOnePW"):
+    ctypes.CDLL(f"lib{sdk}.so")
+
+# Match SVBonyPInvoke: this SDK needs the libusb symbols in the global scope.
+ctypes.CDLL("libusb-1.0.so.0", mode=ctypes.RTLD_GLOBAL)
+ctypes.CDLL("libSVBCameraSDK.so")
+PY
 groups="$(systemctl show pins.service -p SupplementaryGroups --value)"
 for group in dialout plugdev; do
   getent group "$group" >/dev/null

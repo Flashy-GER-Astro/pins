@@ -1222,6 +1222,8 @@ package_core_pins() {
     if [[ "$OPENCV_INSTALL_PREFIX" != "$LIBXISF_INSTALL_PREFIX" ]]; then
       library_path+=":$OPENCV_INSTALL_PREFIX/lib"
     fi
+    # Native PINS adapters use dlopen, outside the INDI executables' RUNPATH.
+    library_path+=":/usr/lib/pins-indi"
     sed -i "s|^Environment=\"LD_LIBRARY_PATH=.*|Environment=\"LD_LIBRARY_PATH=$library_path\"|" "$service_path"
   elif [[ -n "$host_multiarch" ]]; then
     sed -i -e "s|aarch64-linux-gnu|$host_multiarch|g" "$service_path"

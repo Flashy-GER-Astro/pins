@@ -152,6 +152,11 @@ namespace NINA.Equipment.SDK.CameraSDKs.SVBonySDK {
         private const string DLLNAME = "libSVBCameraSDK.so";
 
         static SVBonyPInvoke() {
+            // The Linux x64 SDK references libusb symbols without a DT_NEEDED entry.
+            if (OperatingSystem.IsLinux() && RuntimeInformation.ProcessArchitecture == Architecture.X64) {
+                DllLoader.LoadDll("libusb-1.0.so.0");
+            }
+
             DllLoader.LoadDll(Path.Combine("SVBony", DLLNAME));
         }
 
