@@ -219,6 +219,10 @@ compute_source_fingerprint() {
     inputs+=("script:$script_hash")
   fi
 
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    inputs+=("mele:$(sha256sum packaging/mele/* | sha256sum)")
+  fi
+
   local tracked_sources=(
     "phd2|$PHD2_REPO_URL|$PHD2_BRANCH"
     "pins-external|https://github.com/nitr57/pins.external|main"
@@ -398,7 +402,7 @@ install_build_prerequisites() {
 
   local discovery_packages=()
   if [[ "$PINS_PROFILE" == mele ]]; then
-    discovery_packages=(avahi-daemon avahi-utils)
+    discovery_packages=(avahi-daemon avahi-utils python3-venv)
   fi
 
   run_as_root apt-get update
@@ -2068,7 +2072,7 @@ install_built_packages() {
   if [[ "$PINS_PROFILE" == mele ]]; then
     # The manifest contains absolute paths. Resolve dependencies and run
     # package maintainer scripts once, including on a cached reinstall.
-    run_as_root apt-get install -y --no-remove --reinstall "${unique_debs[@]}"
+    run_as_root apt-get install -y --no-remove --no-install-recommends --reinstall "${unique_debs[@]}"
   else
     run_as_root dpkg -i "${unique_debs[@]}" || true
     run_as_root apt-get -f install -y
@@ -2081,6 +2085,7 @@ install_built_packages() {
   run_as_root chown -R "$TARGET_USER:$TARGET_GROUP" "$nina_data_dir" "$nina_config_dir"
 
   if [[ "$PINS_PROFILE" == mele ]]; then
+    setup_mele_astap
     run_as_root systemctl daemon-reload
     run_as_root systemctl enable pins.service
     run_as_root systemctl restart pins.service
@@ -2253,6 +2258,8 @@ verify_mele_services() {
 
   while (( SECONDS < deadline )); do
     if systemctl is-active --quiet pins.service &&
+       systemctl is-active --quiet sysupdate-api.service &&
+       curl "${curl_args[@]}" http://127.0.0.1:8000/health | grep -q 'pinsdaemon' &&
        curl "${curl_args[@]}" -X POST 'http://127.0.0.1:4782/hubs/notifications/negotiate?negotiateVersion=1' | grep -i 'connectionId' >/dev/null &&
        curl "${curl_args[@]}" "$api" | python3 -c '
 import json, sys
@@ -2263,13 +2270,13 @@ except (ValueError, TypeError, AttributeError):
     ready = False
 sys.exit(0 if ready else 1)' &&
        curl "${curl_args[@]}" "$ui" | grep -i '<html' >/dev/null; then
-      log "PINS, ninaAPI and Touch-N-Stars ready. Open http://$(hostname):$TNS_PORT/"
+      log "PINS, pinsdaemon, ninaAPI and Touch-N-Stars ready. Open http://$(hostname):$TNS_PORT/"
       return
     fi
     sleep 3
   done
 
-  fail "PINS startup failed. Check journalctl -u pins.service -n 100 and ports 4782, $NINA_API_PORT and $TNS_PORT."
+  fail "PINS startup failed. Check journalctl -u pins.service -u sysupdate-api.service -n 100 and ports 4782, 8000, $NINA_API_PORT and $TNS_PORT."
 }
 
 configure_profile() {
@@ -2306,6 +2313,10 @@ main() {
   fi
 
   ensure_repo_root
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    # shellcheck source=packaging/mele/build.sh
+    source packaging/mele/build.sh
+  fi
 
   compute_source_fingerprint
   load_previous_build_state
@@ -2341,6 +2352,8 @@ main() {
   if [[ "$PINS_PROFILE" == full ]]; then
     build_pinsdaemon_package
     build_wandereretasdk_package
+  else
+    build_mele_system_package
   fi
   build_plugins
   build_indi_debian_packages

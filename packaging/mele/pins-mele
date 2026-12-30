@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export LC_ALL=C
+
+die() {
+  echo "$*" >&2
+  exit 1
+}
+
+wifi_device() {
+  local devices name type state
+  devices="$(nmcli -t -f DEVICE,TYPE,STATE device status)" || return 1
+  while IFS=: read -r name type state; do
+    if [[ "$type" == wifi && "$state" != unmanaged && "$state" != unavailable &&
+          ( -z "${1:-}" || "$name" == "$1" ) ]]; then
+      printf '%s\n' "$name"
+      return 0
+    fi
+  done <<< "$devices"
+  return 1
+}
+
+write_hotspot() {
+  # Keep the generated PSK out of process arguments and installation logs.
+  local psk
+  psk="$(python3 -c 'import secrets; print(secrets.token_hex(12))')"
+  cat <<EOF
+[connection]
+id=PINS-MeLE
+type=wifi
+autoconnect=false
+
+[wifi]
+mode=ap
+ssid=PINS-MeLE
+band=bg
+
+[wifi-security]
+key-mgmt=wpa-psk
+proto=rsn;
+psk=$psk
+
+[ipv4]
+method=shared
+
+[ipv6]
+method=disabled
+EOF
+}
+
+configure_hotspot() {
+  local device="$1" keyfile=/etc/NetworkManager/system-connections/pins-mele.nmconnection
+  [[ "$(nmcli -g WIFI-PROPERTIES.AP device show "$device")" == yes ]] ||
+    die "$device cannot run an access point"
+  if [[ ! -e "$keyfile" ]]; then
+    umask 077
+    write_hotspot > "$keyfile"
+  fi
+  nmcli connection load "$keyfile"
+}
+
+fallback() {
+  local device states routes
+  states="$(nmcli -t -f TYPE,STATE device status)"
+  routes="$(ip -4 route show default)"
+  # Also respect Ethernet configured through systemd-networkd on Ubuntu Server.
+  if [[ -n "$routes" ]] || grep -Eq '^(ethernet|wifi):(connected|connecting)' <<< "$states"; then
+    return 0
+  fi
+  local selected
+  selected="$(cat /etc/pins-mele/fallback-device)"
+  device="$(wifi_device "$selected")" || return 0
+  nmcli connection up id PINS-MeLE ifname "$device"
+}
+
+samba() {
+  local conf=/etc/samba/smb.conf share=/etc/samba/pins-mele.conf account home folder
+  account="$(cat /etc/pins-mele/account)"
+  home="$(getent passwd "$account" | cut -d: -f6)"
+  [[ -n "$home" && "$home" == /* ]] || die "No home for $account"
+  if [[ "$1" == samba-on ]]; then
+    folder="${2:-$home/Documents/N.I.N.A}"
+    [[ "$folder" == "$home/"* && "$folder" =~ ^[a-zA-Z0-9._/\ -]+$ && "$(realpath -m "$folder")" == "$folder" ]] ||
+      die "Choose an absolute, non-symlink image directory below $home"
+    runuser -u "$account" -- mkdir -p "$folder"
+    if ! command -v smbd >/dev/null; then
+      apt-get install --no-install-recommends samba
+    fi
+    if ! pdbedit -L -u "$account" >/dev/null 2>&1; then
+      smbpasswd -a "$account"
+    fi
+    testparm -s "$conf" >/dev/null
+    if ! grep -Fxq "include = $share" "$conf"; then
+      printf '\ninclude = %s\n' "$share" >> "$conf"
+    fi
+    cat > "$share" <<EOF
+[PINS-Images]
+  path = $folder
+  valid users = $account
+  read only = yes
+  guest ok = no
+  follow symlinks = no
+EOF
+    testparm -s --section-name=PINS-Images "$conf" >/dev/null
+    systemctl enable --now smbd
+  else
+    [[ -f "$conf" ]] || return 0
+    sed -i '\|^include = /etc/samba/pins-mele\.conf$|d' "$conf"
+    rm -f "$share"
+  fi
+  if systemctl is-active --quiet smbd; then
+    systemctl reload smbd
+  fi
+}
+
+main() {
+  [[ "$EUID" == 0 ]] || die "Run with sudo"
+  local device
+  case "${1:-}" in
+    wifi)
+      [[ -n "${2:-}" ]] || die "Specify an SSID"
+      device="$(wifi_device "${3:-}")" || die "No managed Wi-Fi adapter"
+      nmcli --ask device wifi connect "$2" ifname "$device"
+      ;;
+    hotspot|fallback-on)
+      device="$(wifi_device "${2:-}")" || die "No managed Wi-Fi adapter"
+      configure_hotspot "$device"
+      if [[ "$1" == hotspot ]]; then
+        nmcli connection up id PINS-MeLE ifname "$device"
+      else
+        echo "$device" > /etc/pins-mele/fallback-device
+        systemctl enable --now pins-mele-fallback.timer
+      fi
+      ;;
+    fallback) fallback ;;
+    fallback-off) systemctl disable --now pins-mele-fallback.timer ;;
+    hotspot-off) nmcli connection down id PINS-MeLE ;;
+    samba-on|samba-off) samba "$@" ;;
+    *) die "Use wifi SSID [device], hotspot [device], hotspot-off, fallback-on [device], fallback-off, samba-on [directory] or samba-off" ;;
+  esac
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi

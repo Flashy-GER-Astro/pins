@@ -1,0 +1,8 @@
+[Unit]
+Description=PINS Wi-Fi fallback when no wired or wireless connection is active
+After=NetworkManager.service
+Requires=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/pins-mele fallback

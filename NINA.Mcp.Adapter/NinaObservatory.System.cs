@@ -6,6 +6,7 @@ using NINA.Mcp.Observatory;
 using NINA.Mcp.Tools;
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using static System.FormattableString;
 
 namespace NINA.Mcp.Adapter;
@@ -118,7 +119,9 @@ public sealed partial class NinaObservatory {
         budget.CancelAfter(CommandTimeout);
 
         var clockSynchronized = TryAsync(() => ReadClockSynchronizedAsync(budget.Token));
-        var throttling = TryAsync(async () => ThrottleState.Parse(await RunCommandAsync("vcgencmd", "get_throttled", budget.Token)));
+        var throttling = RuntimeInformation.ProcessArchitecture == Architecture.X64
+            ? Task.FromResult<ThrottleState?>(null)
+            : TryAsync(async () => ThrottleState.Parse(await RunCommandAsync("vcgencmd", "get_throttled", budget.Token)));
         var imageDisk = ReadDiskAsync(imagePath, budget.Token);
         var appDisk = ReadDiskAsync(CoreUtil.APPLICATIONTEMPPATH, budget.Token);
 
@@ -215,8 +218,35 @@ public sealed partial class NinaObservatory {
     }
 
     private static double? ReadCpuTemperature() {
-        const string zone = "/sys/class/thermal/thermal_zone0/temp";
+        if (RuntimeInformation.ProcessArchitecture != Architecture.X64) {
+            return ReadMillidegrees("/sys/class/thermal/thermal_zone0/temp");
+        }
 
+        // On Intel, thermal_zone0 can be an unrelated ACPI sensor.
+        foreach (var chip in Directory.GetDirectories("/sys/class/hwmon", "hwmon*")) {
+            if (Try(() => File.ReadAllText(Path.Combine(chip, "name")).Trim()) != "coretemp") {
+                continue;
+            }
+
+            foreach (var label in Directory.GetFiles(chip, "temp*_label")) {
+                if (Try(() => File.ReadAllText(label))?.StartsWith("Package id", StringComparison.Ordinal) == true &&
+                    Try(() => ReadMillidegrees(label[..^5] + "input")) is double temperature) {
+                    return temperature;
+                }
+            }
+        }
+
+        foreach (var zone in Directory.GetDirectories("/sys/class/thermal", "thermal_zone*")) {
+            if (Try(() => File.ReadAllText(Path.Combine(zone, "type")).Trim()) == "x86_pkg_temp" &&
+                Try(() => ReadMillidegrees(Path.Combine(zone, "temp"))) is double temperature) {
+                return temperature;
+            }
+        }
+
+        return null;
+    }
+
+    private static double? ReadMillidegrees(string zone) {
         if (!File.Exists(zone)) {
             return null;
         }

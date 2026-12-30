@@ -1,0 +1,21 @@
+[Unit]
+Description=PINS MeLE system status API
+After=network.target NetworkManager.service
+
+[Service]
+User=pins-mele-api
+WorkingDirectory=/opt/pins-mele
+EnvironmentFile=/etc/pins-mele/device.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PINSDAEMON_LOG_DIR=/var/log/pins-mele
+LogsDirectory=pins-mele
+ExecStart=/usr/bin/python3 -m uvicorn mele:app --host 0.0.0.0 --port 8000
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
