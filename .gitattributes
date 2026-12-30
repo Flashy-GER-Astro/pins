@@ -28,3 +28,5 @@ packaging/**/prerm text eol=lf
 packaging/mele/core-postinst text eol=lf
 packaging/mele/pins-mele text eol=lf
 packaging/mele/*.py text eol=lf
+packaging/mele/*.rules text eol=lf
+packaging/mele/*.conf text eol=lf

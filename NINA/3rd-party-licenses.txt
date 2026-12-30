@@ -1,5 +1,6 @@
 ﻿The N.I.N.A. source code itself is licensed under the Mozilla Public License Version 2.0.
 However it depends on various third party libraries which carry their own copyright notices and license terms which are explained below.
+The separate MeLE driver package includes selected INDI third-party drivers and vendor SDKs under their respective licenses, and the libusb fxload example (GPL-2.0-or-later). See /usr/share/doc/pins-mele-indi for notices.
 
 -----------------------------------------------------------------------------
 MIT

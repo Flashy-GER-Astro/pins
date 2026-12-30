@@ -406,7 +406,7 @@ install_build_prerequisites() {
 
   local profile_packages=()
   if [[ "$PINS_PROFILE" == mele ]]; then
-    profile_packages=(avahi-daemon avahi-utils python3-venv liblz4-dev libpugixml-dev)
+    profile_packages=(avahi-daemon avahi-utils python3-venv liblz4-dev libpugixml-dev udev)
   else
     profile_packages=(devscripts default-jre-headless dkms equivs libboost-all-dev liblimesuite-dev
                       libopencv-dev librtlsdr-dev libwxgtk3.2-dev libxisf-dev wx-common wx3.2-i18n)
@@ -2103,6 +2103,9 @@ install_built_packages() {
 
   if [[ "$PINS_PROFILE" == mele ]]; then
     setup_mele_astap
+    if [[ -d /run/udev ]]; then
+      run_as_root udevadm control --reload-rules
+    fi
     run_as_root systemctl daemon-reload
     run_as_root systemctl enable pins.service
     run_as_root systemctl restart pins.service
@@ -2287,6 +2290,7 @@ verify_mele_services() {
   done
 
   astap_cli -h >/dev/null || fail "ASTAP CLI failed its startup check"
+  bash packaging/mele/check-drivers.sh
   while (( SECONDS < deadline )); do
     if systemctl is-active --quiet pins.service &&
        systemctl is-active --quiet sysupdate-api.service &&
@@ -2348,6 +2352,7 @@ main() {
   if [[ "$PINS_PROFILE" == mele ]]; then
     # shellcheck source=packaging/mele/build.sh
     source packaging/mele/build.sh
+    source packaging/mele/drivers.sh
     start_mele_build_session
   fi
 
@@ -2390,6 +2395,9 @@ main() {
   fi
   build_plugins
   build_indi_debian_packages
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    build_mele_drivers
+  fi
   if [[ "$PINS_PROFILE" == full ]]; then
     build_phd2_package
   fi

@@ -157,24 +157,59 @@ und für echte Geräte ein separates Profil verwenden.
 
 ## 7. USB und echte Geräte einzeln testen
 
-In einem zweiten SSH-Fenster `sudo journalctl -kf` mitlaufen lassen.
-Jedes Gerät einzeln anschließen, die vom Hersteller vorgesehene Stromversorgung
-benutzen und nach jedem Anschluss vergleichen.
+Das Profil installiert INDI Core 2.1.9 mit Simulatoren und unter anderem
+LX200- und Celestron-Treibern. Das zusätzliche Paket `pins-mele-indi` enthält
+ausgewählte Treiber aus indi-3rdparty 2.1.9. Im Geräteprofil jeweils nur
+einen Zugriffsweg pro Gerät verbinden. Die nativen SDKs verwenden eigene
+Bibliotheken. Ein vorhandenes SDK garantiert keine Unterstützung jedes Modells.
+
+| Gerätefamilie | INDI-Treiber (Beispiele) | Nativer SDK-Pfad im x64-Bundle |
+| --- | --- | --- |
+| ZWO ASI | `indi_asi_ccd`, `indi_asi_wheel`, `indi_asi_focuser` | ASI |
+| ToupTek | `indi_toupcam_ccd`, `indi_toupcam_wheel` | ToupTek |
+| QHY | `indi_qhy_ccd`, `indi_qhy_focuser` | INDI verwenden |
+| Player One | `indi_playerone_ccd`, `indi_playerone_wheel` | INDI verwenden |
+| SVBONY | `indi_svbony_ccd` | INDI verwenden |
+| DSLR | `indi_gphoto_ccd`, z. B. auch `indi_canon_ccd` | Systembibliothek gPhoto2 |
+| Sky-Watcher | `indi_eqmod_telescope`, `indi_azgti_telescope` | INDI verwenden |
+| Astroasis | `indi_oasis_focuser`, `indi_oasis_filter_wheel` | Oasis |
+| Nitecrawler, Wanderer | Keine zusätzlichen Treiber dafür in diesem Paket | Nitecrawler, Wanderer |
+
+Die INDI-Treiber benötigen die passende Core-Paketversion. Keine gleichnamigen
+Treiber aus anderen Paketquellen darüberinstallieren. Für QHY fehlt im
+verwendeten SDK `QHY492.img`. Die automatische Firmware-Regel für 1618:c492
+ist daher ausgelassen. Bei ToupTek mit gemeinsam genutzten Cypress-IDs prüft
+die Regel auch die Hersteller- oder Produktkennung. OEM-Modelle können eine
+eigene Regel benötigen.
+
+Vor dem Anschließen die Bibliotheken, Regeln und den laufenden Dienst prüfen.
+
+```bash
+cd "$HOME/pins-mele-src"
+bash packaging/mele/check-drivers.sh
+systemctl show pins -p User -p SupplementaryGroups
+grep '^Groups:' "/proc/$(systemctl show pins -p MainPID --value)/status"
+getent group dialout plugdev
+```
+
+Der Dienst erhält dialout und plugdev über systemd. Die Gruppen der
+SSH-Sitzung bleiben unverändert. Die numerischen IDs aus getent müssen in
+der Groups-Zeile stehen. Nach der Installation USB-Geräte neu anschließen.
+Ein zweites SSH-Fenster mit `sudo journalctl -kf` öffnen. Jedes Gerät einzeln
+anschließen, die vom Hersteller vorgesehene Stromversorgung verwenden und
+nach jedem Anschluss vergleichen.
 
 ```bash
 lsusb
 lsusb -t
 ls -l /dev/serial/by-id/ 2>/dev/null
-id
-systemctl show pins -p User
 ```
 
-Nicht jedes USB-Gerät erzeugt einen seriellen Port. Bei seriellen Geräten
-nach Möglichkeit den stabilen by-id-Pfad wählen. Bei „Permission denied“
-Gerätegruppe und Dienstkonto prüfen. Nur falls der Port der Gruppe dialout
-gehört und der Dienst unter dem eigenen Konto läuft, mit
-`sudo usermod -aG dialout "$USER"` ergänzen und neu starten. Keine globalen
-Schreibrechte vergeben.
+Bei seriellen Geräten den stabilen by-id-Pfad bevorzugen. Bei USB-Fehlern
+Bus- und Gerätenummer aus lsusb einsetzen, z. B. `ls -l /dev/bus/usb/001/004`.
+Bei einem Zugriffsfehler Hersteller-ID, Produkt-ID, Gerätegruppe und die
+Dienstgruppen notieren. Keine globalen Schreibrechte vergeben. Erst der
+Verbindungs- und Aufnahmetest bestätigt die Funktion am Gerät.
 
 | Gerät, falls vorhanden | Test im passenden INDI-Treiber | Bestanden, wenn |
 | --- | --- | --- |
