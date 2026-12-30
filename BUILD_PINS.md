@@ -1,11 +1,22 @@
 # PINS build instructions
 
-This document describes how to build the PINS Debian package (Raspberry Pi `linux-arm64`) and optional plugin Debian packages from this repository.
+This document describes how to build the PINS Debian package manually for Raspberry Pi (`linux-arm64`) as well as automated Ubuntu 24.04 x64 (`amd64`) builds via [`build-and-install-pins-x64.sh`](build-and-install-pins-x64.sh) and optional plugin Debian packages from this repository.
 
 > Notes
 >
 > - These steps are intended for Ubuntu (or Debian-like). On Windows, use WSL2 (Ubuntu) or a Linux machine.
 > - Commands below are written for `bash`.
+
+---
+
+## Ubuntu 24.04 x64 (`amd64`) automated build
+
+For Ubuntu 24.04 `amd64` systems, use [`build-and-install-pins-x64.sh`](build-and-install-pins-x64.sh) with `PINS_PROFILE`:
+
+- **`PINS_PROFILE=mele bash build-and-install-pins-x64.sh`** — Recommended profile for Ubuntu Server 24.04 `amd64` mini PCs (such as the MeLE Quieter 3Q, Celeron N5105, 8 GB RAM). Builds OpenCV 4.11.0 (`SSE4_2`), LibXISF, `libOpenCvSharpExtern.so`, SOFA/NOVAS, `pins`, `pins-mele-system`, `ninaAPI`, `Touch-N-Stars`, INDI Core `2.1.9`, and `pins-mele-indi` (selected `indi-3rdparty` `v2.1.9` drivers, 13 native camera SDKs under `/usr/lib/pins-indi`, private FX3-capable `fxload`, and udev rules), installs all packages and the ASTAP D20 star catalogue, and runs service and driver verification.
+  - [MeLE Ubuntu 24.04 x64 quick reference](packaging/mele/README.md)
+  - [MeLE step-by-step installation and hardware test guide (English)](packaging/mele/Phase-4.md) · [Deutsche Anleitung](packaging/mele/Phase-4-DE.md)
+- **`PINS_PROFILE=full bash build-and-install-pins-x64.sh`** — Full x64 build profile (default when `PINS_PROFILE` is unset), including additional plugins, `pinsdaemon`, `WandererETASDK`, and PHD2.
 
 ---
 
@@ -30,7 +41,7 @@ sudo apt-get install -y \
 
 Install required SDKs:
 
-- .NET SDK `10.0.x`
+- .NET SDK `10.0.x` (pinned via [`global.json`](global.json): `10.0.400`, `rollForward: latestPatch`)
 - Node.js `22.x`
 
 How you install those (apt, asdf, mise, official installers) is up to you.

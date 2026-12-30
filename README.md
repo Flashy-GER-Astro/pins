@@ -14,7 +14,17 @@ PI.N.S. aims to bring the powerful features of N.I.N.A. to Linux users.
 
 **Project Goal:** Make PI.N.S. run efficiently on a Raspberry Pi, enabling affordable and portable astrophotography setups.
 
+This fork also supports **Ubuntu 24.04 x64 (`amd64`)** mini PCs (such as the MeLE Quieter 3Q) alongside Raspberry Pi (`linux-arm64`).
+
 This fork is not affiliated with the original N.I.N.A. authors. Please see [N.I.N.A.](https://github.com/Isbeorn/N.I.N.A.) for the official Windows version.
+
+---
+
+## 🛠️ Building & Platform Guides
+
+- [BUILD_PINS.md](BUILD_PINS.md) — Automated Ubuntu 24.04 x64 (`amd64`) builds (`build-and-install-pins-x64.sh`) and manual Raspberry Pi (`linux-arm64`) packaging.
+- [packaging/mele/README.md](packaging/mele/README.md) — Quick reference for the MeLE Quieter 3Q Ubuntu 24.04 `amd64` profile (build options, drivers/USB, networking, Samba, checks).
+- [packaging/mele/Phase-4.md](packaging/mele/Phase-4.md) — Step-by-step MeLE installation and hardware test guide ([Deutsche Version](packaging/mele/Phase-4-DE.md)).
 
 ---
 

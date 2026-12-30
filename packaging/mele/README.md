@@ -1,14 +1,24 @@
 # MeLE Quieter 3Q on Ubuntu Server 24.04 amd64
 
-[Deutsche Schritt-für-Schritt-Anleitung und Hardwaretests](Phase-4-DE.md)
+[Step-by-step installation and hardware test guide (English)](fieldtest.md) · [Deutsche Anleitung](Feldtest_DE.md)
 
 Run from a dedicated Linux checkout as the intended login user with sudo access.
 The installer replaces its external SDK and plugin checkouts. The generated
-packages refer to this user's account and home directory.
+packages refer to this user's account and home directory. The `.NET` SDK version
+follows [`global.json`](../../global.json) (`10.0.400`, `rollForward: latestPatch`).
 
 ```bash
 PINS_PROFILE=mele bash build-and-install-pins-x64.sh
 ```
+
+Common build options:
+
+- `BUILD_JOBS=1`: lower parallel build memory usage on 8 GB hosts (default: `2`).
+- `MELE_SUDO_KEEPALIVE=false`: disable per-minute `sudo` ticket refresh during the build.
+- `MELE_OFFLINE_SKY_MAP=true`: download the optional Offline Sky Map Cache (`FramingAssistantCache`).
+- `SETUP_ASTAP=false`: skip installing the ASTAP D20 catalogue.
+- `MELE_D20_DEB=/path/to/d20_star_database.deb`: reuse a local D20 archive (checksum-verified).
+- `REUSE_SUCCESSFUL_BUILD=false`: force a full rebuild instead of reusing cached `.deb` artifacts.
 
 Open Touch-N-Stars on port 5000. The backend, ninaAPI and system status service
 use 4782, 1888 and 8000 respectively. Use a trusted local network. The frontend
@@ -65,16 +75,53 @@ catalogue into `/usr/share/astap/data`. Use `SETUP_ASTAP=false` to skip the
 catalogue download or set `MELE_D20_DEB` to a local archive with the same
 checksum. Set existing profiles to `/usr/bin/astap_cli` if needed.
 
+## Drivers and USB
+
+The installer builds INDI Core `2.1.9` and the companion `pins-mele-indi`
+package from pinned `indi-3rdparty` `v2.1.9`:
+
+- Selected INDI drivers: `asi`, `playerone`, `svbony`, `astroasis`, `qhy`,
+  `gphoto`, `eqmod`, and ToupCam-only `toupbase`.
+- Native vendor SDKs staged privately under `/usr/lib/pins-indi`: `libasi`,
+  `libplayerone`, `libsvbony`, `libtoupcam`, `libastroasis`, `libqhy`,
+  `libatik`, `libaltaircam`, `libmallincam`, `libnncam`, `libogmacam`,
+  `libomegonprocam`, and `libsvbonycam`. `pins.service` exposes this directory
+  via `LD_LIBRARY_PATH=/usr/local/lib:/usr/lib/pins-indi`, and `SVBonyPInvoke`
+  preloads `libusb-1.0.so.0` into the global linker scope for
+  `libSVBCameraSDK.so`.
+- Private `fxload` (built from `libusb` `v1.0.27` with FX3 support) and QHY
+  firmware under `/usr/lib/pins-indi`, excluding `QHY492.img` (missing from the
+  pinned SDK).
+- udev rules (`85-pins-qhy.rules` and `99-pins-astro.rules`), a systemd drop-in
+  granting `SupplementaryGroups=dialout plugdev` to `pins.service`, and
+  third-party license notices in `/usr/share/doc/pins-mele-indi`.
+
 ## Checks
 
 ```bash
 bash packaging/mele/check.sh
+bash packaging/mele/check-installed.sh
+bash packaging/mele/check-drivers.sh
+bash packaging/mele/check-build.sh
 systemctl status pins sysupdate-api NetworkManager
 curl -fsS http://127.0.0.1:8000/health
 journalctl -u sysupdate-api -u pins -n 100
 ```
 
-The offline checks exercise NetworkManager keyfile parsing, fallback decisions
-and simulated Intel sensors. Test Wi-Fi client association, AP mode, DHCP and
-CPU temperature on the physical machine. With no supported CPU sensor or
-wireless interface the corresponding API reports HTTP 503.
+- `check.sh`: offline checks for NetworkManager keyfile parsing, fallback
+  decisions, read-only routes, Samba error handling, and simulated Intel and
+  AMD CPU sensors.
+- `check-installed.sh`: verifies user directory permissions, `pins` package
+  dependencies, `libindi1` SONAME symlinks, and the `ldconfig` trigger (run as
+  the installation user).
+- `check-drivers.sh`: verifies `pins.service` groups, installed INDI drivers
+  (`ldd -r`), loading of 11 native SDKs with the service `LD_LIBRARY_PATH`
+  (including the `libusb` preload for `libSVBCameraSDK.so`), udev rules, and
+  `fxload`.
+- `check-build.sh`: local regression checks for `mele_source_hash` and the
+  `sudo` refresh loop (no network, package installation, or `sudo` ticket
+  needed).
+
+Test Wi-Fi client association, AP mode, DHCP and CPU temperature on the
+physical machine. With no supported CPU sensor or wireless interface the
+corresponding API reports HTTP 503.

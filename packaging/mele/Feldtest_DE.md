@@ -1,4 +1,6 @@
-# Phase 4 – PINS auf dem MeLE Quieter 3Q
+# Feldtest – PINS auf dem MeLE Quieter 3Q
+
+[English guide](fieldtest.md)
 
 Für den Celeron N5105 mit 8 GB RAM und Ubuntu Server 24.04 LTS (amd64).
 Die Anleitung beginnt mit einem installierten Ubuntu. Für die Ersteinrichtung
@@ -40,7 +42,7 @@ PowerShell per SSH anmelden. Benutzer und IP-Adresse anpassen. Beim ersten
 Verbindungsaufbau den SSH-Fingerabdruck mit dem aus Schritt 1 vergleichen.
 
 ```powershell
-ssh alex@192.168.1.50
+ssh username@IP-Adresse
 ```
 
 Alle weiteren Shell-Befehle laufen auf dem MeLE in Bash.
@@ -64,7 +66,7 @@ git remote get-url origin &&
 git status -sb &&
 git rev-parse HEAD &&
 bash -n build-and-install-pins-x64.sh &&
-ls packaging/mele/{build.sh,pins-mele,mele.py}
+ls packaging/mele/{build.sh,drivers.sh,pins-mele,mele.py}
 ```
 
 Nur fortfahren, wenn alle Befehle erfolgreich waren. Erwartet werden
@@ -116,9 +118,13 @@ curl -fsS http://127.0.0.1:8000/health
 timedatectl
 ip -br -4 addr
 cd "$HOME/pins-mele-src" && bash packaging/mele/check.sh
+bash packaging/mele/check-installed.sh
 ```
 
-Dreimal „active“, im JSON „ok“ und erfolgreiche Offline-Checks erwarten.
+Dreimal „active“, im JSON „ok“ und erfolgreiche Prüfungen von `check.sh` und
+`check-installed.sh` erwarten. Optional prüft `bash packaging/mele/check-build.sh`
+lokal die Build-Helfer (`mele_source_hash` und `sudo`-Refresh-Schleife) ohne
+Netzwerk, Paketinstallation oder `sudo`-Ticket.
 Am Smartphone im LAN etwa `http://192.168.1.50:5000` mit der tatsächlichen
 MeLE-IP öffnen. Touch-N-Stars muss die Geräteansicht laden. Vor dem Feldtest
 Uhrzeit, Zeitzone und Standort im Profil kontrollieren. Die System-API ist
@@ -171,20 +177,29 @@ und für echte Geräte ein separates Profil verwenden.
 
 Das Profil installiert INDI Core 2.1.9 mit Simulatoren und unter anderem
 LX200- und Celestron-Treibern. Das zusätzliche Paket `pins-mele-indi` enthält
-ausgewählte Treiber aus indi-3rdparty 2.1.9. Im Geräteprofil jeweils nur
-einen Zugriffsweg pro Gerät verbinden. Die nativen SDKs verwenden eigene
-Bibliotheken. Ein vorhandenes SDK garantiert keine Unterstützung jedes Modells.
+ausgewählte Treiber aus indi-3rdparty 2.1.9 (`asi`, `playerone`, `svbony`,
+`astroasis`, `qhy`, `gphoto`, `eqmod` sowie `toupbase` nur für ToupCam) und
+legt 13 native Kamera-SDKs unter `/usr/lib/pins-indi` ab (`libasi`,
+`libplayerone`, `libsvbony`, `libtoupcam`, `libastroasis`, `libqhy`,
+`libatik`, `libaltaircam`, `libmallincam`, `libnncam`, `libogmacam`,
+`libomegonprocam`, `libsvbonycam`). `pins.service` setzt dazu
+`LD_LIBRARY_PATH=/usr/local/lib:/usr/lib/pins-indi`; `SVBonyPInvoke` lädt
+`libusb-1.0.so.0` vorab global vor, damit `libSVBCameraSDK.so` seine
+`libusb`-Symbole auflöst. Im Geräteprofil jeweils nur einen Zugriffsweg pro
+Gerät verbinden. Ein vorhandenes SDK garantiert keine Unterstützung jedes
+Modells.
 
 | Gerätefamilie | INDI-Treiber (Beispiele) | Nativer SDK-Pfad im x64-Bundle |
 | --- | --- | --- |
 | ZWO ASI | `indi_asi_ccd`, `indi_asi_wheel`, `indi_asi_focuser` | ASI |
 | ToupTek | `indi_toupcam_ccd`, `indi_toupcam_wheel` | ToupTek |
-| QHY | `indi_qhy_ccd`, `indi_qhy_focuser` | INDI verwenden |
-| Player One | `indi_playerone_ccd`, `indi_playerone_wheel` | INDI verwenden |
-| SVBONY | `indi_svbony_ccd` | INDI verwenden |
+| QHY | `indi_qhy_ccd`, `indi_qhy_focuser` | INDI empfohlen (`libqhyccd.so` auch über `/usr/lib/pins-indi`) |
+| Player One | `indi_playerone_ccd`, `indi_playerone_wheel` | INDI empfohlen (`libPlayerOneCamera.so` / `libPlayerOnePW.so` auch über `/usr/lib/pins-indi`) |
+| SVBONY | `indi_svbony_ccd` | INDI empfohlen (`libSVBCameraSDK.so` auch über `/usr/lib/pins-indi`) |
 | DSLR | `indi_gphoto_ccd`, z. B. auch `indi_canon_ccd` | Systembibliothek gPhoto2 |
 | Sky-Watcher | `indi_eqmod_telescope`, `indi_azgti_telescope` | INDI verwenden |
 | Astroasis | `indi_oasis_focuser`, `indi_oasis_filter_wheel` | Oasis |
+| Atik / ToupTek-OEMs | Keine zusätzlichen Treiber in `pins-mele-indi` | Native SDKs über `/usr/lib/pins-indi` (ggf. eigene udev-Regeln nötig) |
 | Nitecrawler, Wanderer | Keine zusätzlichen Treiber dafür in diesem Paket | Nitecrawler, Wanderer |
 
 Die INDI-Treiber benötigen die passende Core-Paketversion. Keine gleichnamigen
@@ -194,7 +209,9 @@ ist daher ausgelassen. Bei ToupTek mit gemeinsam genutzten Cypress-IDs prüft
 die Regel auch die Hersteller- oder Produktkennung. OEM-Modelle können eine
 eigene Regel benötigen.
 
-Vor dem Anschließen die Bibliotheken, Regeln und den laufenden Dienst prüfen.
+Vor dem Anschließen die Treiber, alle 11 nativen SDK-Ladepfade unter dem
+`LD_LIBRARY_PATH` von `pins.service`, die udev-Regeln, `fxload` und den
+laufenden Dienst prüfen.
 
 ```bash
 cd "$HOME/pins-mele-src"
@@ -309,7 +326,7 @@ Ein neues leeres Testverzeichnis anzulegen muss scheitern. Die Freigabe mit
 
 ```bash
 ls -l /usr/bin/astap_cli
-find /usr/share/astap/data -iname 'd20*.1476' | wc -l
+find /usr/share/astap/data -maxdepth 1 -name 'd20_*.1476' -xtype f | wc -l
 grep -H . /sys/class/hwmon/hwmon*/name
 watch -n 5 'free -h; df -h /home; grep -H . /sys/class/hwmon/hwmon*/temp*_input'
 ```
