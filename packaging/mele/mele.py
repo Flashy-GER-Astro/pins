@@ -33,28 +33,40 @@ def read(path):
 
 def cpu_temperature(root):
     # hwmon indices change across boots. Prefer the package over individual cores.
-    candidates = []
-    for chip in root.glob("hwmon/hwmon*"):
-        if read(chip / "name") == "coretemp":
-            for label in sorted(chip.glob("temp*_label")):
-                if read(label).startswith("Package id"):
-                    candidates.append((label.with_name(label.name.replace("_label", "_input")), "coretemp"))
-    for zone in root.glob("thermal/thermal_zone*"):
-        if read(zone / "type") == "x86_pkg_temp":
-            candidates.append((zone / "temp", "x86_pkg_temp"))
-    for sensor, source in candidates:
-        try:
-            return int(read(sensor)) / 1000, source
-        except ValueError:
+    control = hottest = None
+    for chip in sorted(root.glob("hwmon/hwmon*")):
+        name = read(chip / "name")
+        if name not in ("coretemp", "k10temp", "zenpower"):
             continue
-    return None
+        for path in sorted(chip.glob("temp*_label")):
+            label = read(path)
+            try:
+                value = int(read(path.with_name(path.name[:-5] + "input"))) / 1000
+            except ValueError:
+                continue
+            if name == "coretemp":
+                if label.startswith("Package id"):
+                    return value, name
+                if label.startswith("Core ") and (hottest is None or value > hottest[0]):
+                    hottest = value, "coretemp-core"
+            elif label == "Tdie":
+                return value, name + "-Tdie"
+            elif label == "Tctl" and control is None:
+                control = value, name + "-Tctl"
+    for zone in sorted(root.glob("thermal/thermal_zone*")):
+        if read(zone / "type") == "x86_pkg_temp":
+            try:
+                return int(read(zone / "temp")) / 1000, "x86_pkg_temp"
+            except ValueError:
+                continue
+    return control or hottest
 
 
 @app.get("/system/temperature", dependencies=auth)
 def temperature():
     sample = cpu_temperature(Path("/sys/class"))
     if sample is None:
-        raise HTTPException(503, "No CPU package sensor available")
+        raise HTTPException(503, "No CPU temperature sensor available")
     degrees, source = sample
     return upstream.PiTemperatureResponse(
         celsius=degrees, fahrenheit=degrees * 1.8 + 32, source=source)
@@ -62,8 +74,11 @@ def temperature():
 
 @app.get("/samba", dependencies=auth)
 def samba():
-    enabled = Path("/etc/samba/pins-mele.conf").is_file() and subprocess.run(
-        ["systemctl", "is-active", "--quiet", "smbd.service"], timeout=4).returncode == 0
+    try:
+        enabled = Path("/etc/samba/pins-mele.conf").is_file() and subprocess.run(
+            ["systemctl", "is-active", "--quiet", "smbd.service"], timeout=4).returncode == 0
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise HTTPException(503, "Samba status unavailable") from exc
     return upstream.SambaStatus(enabled=enabled)
 
 

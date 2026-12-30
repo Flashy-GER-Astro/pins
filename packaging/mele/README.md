@@ -14,7 +14,9 @@ Open Touch-N-Stars on port 5000. The backend, ninaAPI and system status service
 use 4782, 1888 and 8000 respectively. Use a trusted local network. The frontend
 uses a shared device token, so the MeLE daemon only exposes read operations.
 The Pi update, firmware and repository operations are unavailable. Install new
-amd64 packages by rerunning the build. An existing Pi daemon conflicts with
+amd64 packages by rerunning the build. Use SSH or the local console for
+`sudo reboot` and `sudo poweroff`. The MeLE installer does not grant passwordless
+sudo to the Touch-N-Stars power buttons. An existing Pi daemon conflicts with
 this package and will not be removed automatically.
 
 ## Network
@@ -34,7 +36,9 @@ sudo nmcli -s -g 802-11-wireless-security.psk connection show PINS-MeLE
 The last command shows the generated hotspot password locally. Keep it private.
 The optional timer starts checking 90 seconds after boot and then once a minute.
 It starts the WPA2 hotspot only if there is no IPv4 default route and no
-connected or connecting Ethernet or Wi-Fi device. An active hotspot stays up
+connected or connecting Ethernet or Wi-Fi device. Unmanaged Ethernet with
+carrier and an IPv4 address also prevents fallback without a gateway.
+An active hotspot stays up
 until stopped. Switching the same adapter can disconnect an SSH session.
 
 ```bash
@@ -58,7 +62,8 @@ sudo pins-mele samba-off
 
 Ubuntu supplies `astap-cli`. The installer verifies and extracts the D20
 catalogue into `/usr/share/astap/data`. Use `SETUP_ASTAP=false` to skip the
-catalogue download. Set existing profiles to `/usr/bin/astap_cli` if needed.
+catalogue download or set `MELE_D20_DEB` to a local archive with the same
+checksum. Set existing profiles to `/usr/bin/astap_cli` if needed.
 
 ## Checks
 
@@ -71,5 +76,5 @@ journalctl -u sysupdate-api -u pins -n 100
 
 The offline checks exercise NetworkManager keyfile parsing, fallback decisions
 and simulated Intel sensors. Test Wi-Fi client association, AP mode, DHCP and
-CPU temperature on the physical machine. With no CPU package sensor or
+CPU temperature on the physical machine. With no supported CPU sensor or
 wireless interface the corresponding API reports HTTP 503.

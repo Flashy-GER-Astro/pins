@@ -4,6 +4,15 @@
 set -euo pipefail
 source packaging/mele/pins-mele
 
+# Stop at the first side effect. Never create a directory or modify Samba.
+(
+  cat() { echo testuser; }
+  getent() { echo 'testuser:x:1000:1000::/home/testuser:/bin/bash'; }
+  runuser() { echo "${!#}"; exit 0; }
+  [[ "$(samba samba-on /home/testuser/Images/)" == /home/testuser/Images ]]
+  if (samba samba-on /home/testuser/../outside) 2>/dev/null; then exit 1; fi
+)
+
 write_hotspot | nmcli --offline connection modify connection.id PINS-MeLE | python3 -c '
 import configparser
 import sys
@@ -18,30 +27,41 @@ assert not config["connection"].getboolean("autoconnect")
 
 (
   test_route=""
-  test_states="wifi:disconnected"
-  adapters=$'eth0:ethernet:connected\nwlp2s0:wifi:disconnected\nwlan1:wifi:unmanaged'
+  adapters=$'wlp2s0:wifi:disconnected\nwlan1:wifi:unmanaged'
+  address=""
   nmcli() {
     case "$*" in
-      "-t -f TYPE,STATE device status") echo "$test_states" ;;
       "-t -f DEVICE,TYPE,STATE device status") echo "$adapters" ;;
       "connection up id PINS-MeLE ifname wlp2s0") echo started ;;
       *) exit 2 ;;
     esac
   }
-  ip() { echo "$test_route"; }
+  ip() {
+    case "$*" in
+      "-4 route show default") echo "$test_route" ;;
+      "-o link show dev eth0") echo '<UP,LOWER_UP>' ;;
+      "-o -4 addr show dev eth0") echo "$address" ;;
+      *) exit 2 ;;
+    esac
+  }
   cat() { echo wlp2s0; }
 
   [[ "$(wifi_device)" == wlp2s0 ]]
   if wifi_device wlan1; then exit 1; fi
   [[ "$(fallback)" == started ]]
-  test_states="wifi:connecting (configuring)"
+  adapters=$'wlp2s0:wifi:disconnected\nwlan1:wifi:connecting (configuring)'
   [[ -z "$(fallback)" ]]
-  test_states="ethernet:connected"
+  adapters=$'wlp2s0:wifi:disconnected\neth0:ethernet:connected'
   [[ -z "$(fallback)" ]]
-  test_states="wifi:disconnected"
+  adapters=$'wlp2s0:wifi:disconnected\neth0:ethernet:unmanaged'
+  address="2: eth0 inet 169.254.1.1/16 scope link eth0"
+  [[ -z "$(fallback)" ]]
+  address=""
+  [[ "$(fallback)" == started ]]
   test_route="default via 192.0.2.1 dev eth0"
   [[ -z "$(fallback)" ]]
   test_route=""
+  (cat() { return 1; }; fallback)
   adapters=""
   [[ -z "$(fallback)" ]]
 )
@@ -49,7 +69,10 @@ assert not config["connection"].getboolean("autoconnect")
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/opt/pins-mele python3 - <<'PY'
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from mele import cpu_temperature, app
+from unittest.mock import patch
+from subprocess import TimeoutExpired
+from fastapi import HTTPException
+from mele import cpu_temperature, app, samba
 
 with TemporaryDirectory() as tmp:
     root = Path(tmp)
@@ -68,6 +91,28 @@ with TemporaryDirectory() as tmp:
     assert cpu_temperature(root) == (51.625, "coretemp")
     (chip / "temp3_input").write_text("invalid")
     assert cpu_temperature(root) == (20, "x86_pkg_temp")
+    (zone / "temp").unlink()
+    (chip / "temp1_label").write_text("Core 0")
+    (chip / "temp1_input").write_text("40000")
+    (chip / "temp2_label").write_text("Core 1")
+    (chip / "temp2_input").write_text("45000")
+    assert cpu_temperature(root) == (45, "coretemp-core")
+    for driver in ("k10temp", "zenpower"):
+        (chip / "name").write_text(driver)
+        (chip / "temp1_label").write_text("Tctl")
+        (chip / "temp2_label").write_text("Tdie")
+        assert cpu_temperature(root) == (45, driver + "-Tdie")
+        (chip / "temp2_label").write_text("unrelated")
+        assert cpu_temperature(root) == (40, driver + "-Tctl")
+
+for error in (TimeoutExpired("systemctl", 4), OSError()):
+    with patch.object(Path, "is_file", return_value=True), patch("mele.subprocess.run", side_effect=error):
+        try:
+            samba()
+        except HTTPException as exc:
+            assert exc.status_code == 503
+        else:
+            raise AssertionError("Expected HTTP 503")
 
 assert all(route.methods == {"GET"} for route in app.routes)
 PY

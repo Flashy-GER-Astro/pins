@@ -53,22 +53,31 @@ configure_hotspot() {
   [[ "$(nmcli -g WIFI-PROPERTIES.AP device show "$device")" == yes ]] ||
     die "$device cannot run an access point"
   if [[ ! -e "$keyfile" ]]; then
-    umask 077
-    write_hotspot > "$keyfile"
+    (umask 077; write_hotspot > "$keyfile")
   fi
   nmcli connection load "$keyfile"
 }
 
 fallback() {
-  local device states routes
-  states="$(nmcli -t -f TYPE,STATE device status)"
+  local device states routes type state selected addresses
+  states="$(nmcli -t -f DEVICE,TYPE,STATE device status)"
   routes="$(ip -4 route show default)"
   # Also respect Ethernet configured through systemd-networkd on Ubuntu Server.
-  if [[ -n "$routes" ]] || grep -Eq '^(ethernet|wifi):(connected|connecting)' <<< "$states"; then
+  if [[ -n "$routes" ]] || grep -Eq ':(ethernet|wifi):(connected|connecting)' <<< "$states"; then
     return 0
   fi
-  local selected
-  selected="$(cat /etc/pins-mele/fallback-device)"
+  # networkd can own a direct, gateway-free link to the field laptop.
+  while IFS=: read -r device type state; do
+    if [[ "$type" == ethernet && "$state" == unmanaged ]] &&
+       ip -o link show dev "$device" | grep -qw LOWER_UP; then
+      addresses="$(ip -o -4 addr show dev "$device")"
+      [[ -z "$addresses" ]] || return 0
+    fi
+  done <<< "$states"
+  if ! selected="$(cat /etc/pins-mele/fallback-device 2>/dev/null)" || [[ -z "$selected" ]]; then
+    echo "No fallback device configured. Run pins-mele fallback-on." >&2
+    return 0
+  fi
   device="$(wifi_device "$selected")" || return 0
   nmcli connection up id PINS-MeLE ifname "$device"
 }
@@ -80,10 +89,12 @@ samba() {
     home="$(getent passwd "$account" | cut -d: -f6)"
     [[ -n "$home" && "$home" == /* ]] || die "No home for $account"
     folder="${2:-$home/Documents/N.I.N.A}"
+    folder="${folder%/}"
     [[ "$folder" == "$home/"* && "$folder" =~ ^[a-zA-Z0-9._/\ -]+$ && "$(realpath -m "$folder")" == "$folder" ]] ||
       die "Choose an absolute, non-symlink image directory below $home"
     runuser -u "$account" -- mkdir -p "$folder"
     if ! command -v smbd >/dev/null; then
+      apt-get update
       apt-get install --no-install-recommends samba
     fi
     if ! pdbedit -L -u "$account" >/dev/null 2>&1; then

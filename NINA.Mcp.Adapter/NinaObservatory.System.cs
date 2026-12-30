@@ -119,7 +119,7 @@ public sealed partial class NinaObservatory {
         budget.CancelAfter(CommandTimeout);
 
         var clockSynchronized = TryAsync(() => ReadClockSynchronizedAsync(budget.Token));
-        var throttling = RuntimeInformation.ProcessArchitecture == Architecture.X64
+        var throttling = !LinuxCpuSensors.UsePiThrottling(RuntimeInformation.ProcessArchitecture)
             ? Task.FromResult<ThrottleState?>(null)
             : TryAsync(async () => ThrottleState.Parse(await RunCommandAsync("vcgencmd", "get_throttled", budget.Token)));
         var imageDisk = ReadDiskAsync(imagePath, budget.Token);
@@ -132,7 +132,7 @@ public sealed partial class NinaObservatory {
             Try(ReadMountUtc),
             await imageDisk,
             await appDisk,
-            Try(ReadCpuTemperature),
+            Try(() => LinuxCpuSensors.Read("/sys/class", RuntimeInformation.ProcessArchitecture)),
             await throttling,
             Try(() => ReadMeminfo("MemAvailable:")),
             Try(() => ReadMeminfo("MemTotal:")),
@@ -215,45 +215,6 @@ public sealed partial class NinaObservatory {
         var prefix = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
 
         return path.StartsWith(prefix, StringComparison.Ordinal);
-    }
-
-    private static double? ReadCpuTemperature() {
-        if (RuntimeInformation.ProcessArchitecture != Architecture.X64) {
-            return ReadMillidegrees("/sys/class/thermal/thermal_zone0/temp");
-        }
-
-        // On Intel, thermal_zone0 can be an unrelated ACPI sensor.
-        foreach (var chip in Directory.GetDirectories("/sys/class/hwmon", "hwmon*")) {
-            if (Try(() => File.ReadAllText(Path.Combine(chip, "name")).Trim()) != "coretemp") {
-                continue;
-            }
-
-            foreach (var label in Directory.GetFiles(chip, "temp*_label")) {
-                if (Try(() => File.ReadAllText(label))?.StartsWith("Package id", StringComparison.Ordinal) == true &&
-                    Try(() => ReadMillidegrees(label[..^5] + "input")) is double temperature) {
-                    return temperature;
-                }
-            }
-        }
-
-        foreach (var zone in Directory.GetDirectories("/sys/class/thermal", "thermal_zone*")) {
-            if (Try(() => File.ReadAllText(Path.Combine(zone, "type")).Trim()) == "x86_pkg_temp" &&
-                Try(() => ReadMillidegrees(Path.Combine(zone, "temp"))) is double temperature) {
-                return temperature;
-            }
-        }
-
-        return null;
-    }
-
-    private static double? ReadMillidegrees(string zone) {
-        if (!File.Exists(zone)) {
-            return null;
-        }
-
-        return double.TryParse(File.ReadAllText(zone).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var milli)
-            ? Math.Round(milli / 1000, 1)
-            : null;
     }
 
     private static double? ReadMeminfo(string key) {

@@ -90,6 +90,11 @@ PINS_PROFILE=mele AUTO_CLONE_PINS_REPO=false bash build-and-install-pins-x64.sh 
 echo "Build-Status $?"
 ```
 
+Für die Installation ohne erneuten D20-Download kann vor dem Build
+`export MELE_D20_DEB="$HOME/d20_star_database.deb"` gesetzt werden. Den Pfad
+anpassen. Der Installer prüft denselben SHA256-Wert wie beim Download.
+Bei bereits vollständigem Katalog überspringt er diesen Schritt.
+
 Das Skript aktualisiert die sudo-Anmeldung während des Builds minütlich.
 Mit `MELE_SUDO_KEEPALIVE=false` lässt sich das abschalten. Dann bei späteren
 Passwortabfragen wieder zur Sitzung wechseln. Für den optionalen Download
@@ -118,6 +123,13 @@ Am Smartphone im LAN etwa `http://192.168.1.50:5000` mit der tatsächlichen
 MeLE-IP öffnen. Touch-N-Stars muss die Geräteansicht laden. Vor dem Feldtest
 Uhrzeit, Zeitzone und Standort im Profil kontrollieren. Die System-API ist
 lesend. Für Änderungen die lokalen Befehle unten verwenden.
+
+**Neustart und Herunterfahren auf dem MeLE** erfolgen per SSH oder an der
+lokalen Konsole mit `sudo reboot` bzw. `sudo poweroff`. Die entsprechenden
+Touch-N-Stars-Schaltflächen können sichtbar sein. Sie verwenden GET-Aufrufe
+und können unter Ubuntu keine sudo-Passwortabfrage beantworten. Für diese
+Aufrufe erteilt das MeLE-Profil bewusst keine passwortlosen Rechte. Im Feld
+vorher den SSH-Zugang über den Hotspot prüfen.
 
 Jetzt ohne laufende Aufnahme `sudo reboot` ausführen. Die SSH-Verbindung
 endet. Nach dem Start erneut anmelden, Dienstprüfung und Browseraufruf ohne
@@ -272,7 +284,10 @@ systemctl list-timers pins-mele-fallback.timer
    WLANs neu starten. Nach etwa 90 Sekunden beginnt die Prüfung, danach
    minütlich. Nach zwei bis drei Minuten erneut am Smartphone testen.
    Eine IPv4-Standardroute oder eine aktive bzw. gerade aufgebaute LAN- oder
-   WLAN-Verbindung verhindert den Start. Ein laufender Hotspot bleibt aktiv.
+   WLAN-Verbindung verhindert den Start. Auch ein direktes LAN-Kabel zum
+   Notebook ohne Gateway verhindert den Start, wenn der nicht von NetworkManager
+   verwaltete Anschluss einen aktiven Link und eine IPv4-Adresse hat.
+   Ein laufender Hotspot bleibt aktiv.
 6. Zum Rückbau LAN anschließen, `sudo pins-mele fallback-off` und bei aktivem
    Hotspot `sudo pins-mele hotspot-off` ausführen. Bei Bedarf wieder mit dem
    Heim-WLAN verbinden. Für späteren Feldbetrieb den Timer erneut aktivieren.
@@ -299,7 +314,10 @@ grep -H . /sys/class/hwmon/hwmon*/name
 watch -n 5 'free -h; df -h /home; grep -H . /sys/class/hwmon/hwmon*/temp*_input'
 ```
 
-Die D20-Datenbank sollte genau 1.476 Kacheln enthalten. Bei coretemp sind die
+Die D20-Datenbank sollte genau 1.476 Kacheln enthalten. Fehlt bei Intel ein
+Paketwert, dient der heißeste lesbare Kern als Ersatz. Bei AMD bevorzugt PINS
+Tdie vor Tctl. Tctl ist ein Steuerwert und kann von der tatsächlichen
+Temperatur abweichen. Bei coretemp sind die
 Temperaturen in Tausendstel Grad Celsius angegeben. Den passenden hwmon-Pfad
 über den Namen zuordnen. Mit Strg+C die Anzeige beenden.
 

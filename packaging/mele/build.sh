@@ -96,6 +96,7 @@ build_mele_system_package() {
     git clone --no-checkout https://github.com/Touch-N-Stars/pinsdaemon.git "$src"
   fi
   git -C "$src" cat-file -e "$revision^{commit}" || git -C "$src" fetch origin "$revision"
+  rm -rf "$work/export"
   mkdir -p "$work/export"
   git -C "$src" archive "$revision" app requirements.txt systemd/sysupdate-api.service |
     tar -x -C "$work/export"
@@ -128,9 +129,9 @@ EOF
   record_built_deb "$deb"
 }
 
-setup_mele_astap() {
+setup_mele_astap() (
   local data_dir="${1:-/usr/share/astap/data}"
-  local catalog="$ROOT_DIR/artifacts/d20_star_database.deb"
+  local catalog="${MELE_D20_DEB:-$ROOT_DIR/artifacts/d20_star_database.deb}"
   local expected=9ae31902423ed51bbab431db78f703b77a44169b76a66789f5dbf65e83f3baa7
   if ! is_truthy "$SETUP_ASTAP"; then
     return
@@ -141,6 +142,7 @@ setup_mele_astap() {
     return
   fi
   if [[ ! -f "$catalog" ]]; then
+    [[ -z "${MELE_D20_DEB:-}" ]] || fail "Local D20 archive not found: $catalog"
     curl -fL --retry 3 https://downloads.sourceforge.net/project/astap-program/star_databases/d20_star_database.deb -o "$catalog.part"
     echo "$expected  $catalog.part" | sha256sum -c -
     mv "$catalog.part" "$catalog"
@@ -148,11 +150,11 @@ setup_mele_astap() {
   echo "$expected  $catalog" | sha256sum -c -
   local tmp
   tmp="$(mktemp -d)"
+  trap 'rm -rf "$tmp"' EXIT
   dpkg-deb -x "$catalog" "$tmp"
   local tiles=("$tmp"/opt/astap/d20_*.1476)
   [[ ${#tiles[@]} == 1476 ]] || fail "Incomplete ASTAP D20 database"
-  run_as_root cp -n "${tiles[@]}" "$data_dir/"
-  rm -rf "$tmp"
+  run_as_root cp --update=none "${tiles[@]}" "$data_dir/"
   [[ "$(find "$data_dir" -maxdepth 1 -name 'd20_*.1476' -xtype f | wc -l)" -eq 1476 ]] ||
     fail "Incomplete D20 installation in $data_dir"
-}
+)
