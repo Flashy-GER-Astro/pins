@@ -24,7 +24,7 @@ This fork is not affiliated with the original N.I.N.A. authors. Please see [N.I.
 
 - [BUILD_PINS.md](BUILD_PINS.md) — Automated Ubuntu 24.04 x64 (`amd64`) builds (`build-and-install-pins-x64.sh`) and manual Raspberry Pi (`linux-arm64`) packaging.
 - [packaging/mele/README.md](packaging/mele/README.md) — Quick reference for the MeLE Quieter 3Q Ubuntu 24.04 `amd64` profile (build options, drivers/USB, networking, Samba, checks).
-- [packaging/mele/Phase-4.md](packaging/mele/Phase-4.md) — Step-by-step MeLE installation and hardware test guide ([Deutsche Version](packaging/mele/Phase-4-DE.md)).
+- [packaging/mele/fieldtest.md](packaging/mele/fieldtest.md) — Step-by-step MeLE installation and hardware test guide ([Deutsche Version](packaging/mele/Feldtest_DE.md)).
 
 ---
 

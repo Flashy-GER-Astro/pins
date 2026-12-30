@@ -1,6 +1,6 @@
-# Phase 4 – PINS on the MeLE Quieter 3Q
+# Fieldtest – PINS on the MeLE Quieter 3Q
 
-[Deutsche Version](Phase-4-DE.md) · [Quick reference](README.md)
+[Deutsche Version](Feldtest_DE.md) · [Quick reference](README.md)
 
 For the Celeron N5105 with 8 GB RAM and Ubuntu Server 24.04 LTS (`amd64`).
 This guide starts from an installed Ubuntu system. For initial setup, connect
@@ -42,7 +42,7 @@ Windows PowerShell. Adjust the username and IP address. On first connect,
 compare the SSH host fingerprint with the one noted in Step 1.
 
 ```powershell
-ssh username@IPv4
+ssh username@ipadress
 ```
 
 All remaining shell commands run in Bash on the MeLE.
