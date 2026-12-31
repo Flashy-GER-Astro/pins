@@ -413,6 +413,12 @@ install_build_prerequisites() {
   fi
 
   run_as_root apt-get update
+  # NodeSource still requests this transitional package. Install it with
+  # apt-get up front so its interactive apt step has no dpkg work to do.
+  if [[ "$PINS_PROFILE" == mele && "$BUILD_OS" == ubuntu:26.04 ]] &&
+      apt-cache show apt-transport-https >/dev/null 2>&1; then
+    profile_packages+=(apt-transport-https)
+  fi
   run_as_root apt-get install -y --no-install-recommends \
     "${profile_packages[@]}" \
     autoconf \
