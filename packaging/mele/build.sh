@@ -84,6 +84,19 @@ prepare_mele_home() {
   done
 }
 
+# Resolve the actual ABI packages behind the development symlinks on this host.
+mele_runtime_packages() {
+  local lib path owner packages=""
+  for lib in "$@"; do
+    path="$(gcc -print-file-name="$lib.so")"
+    [[ "$path" == /* ]] || fail "Missing $lib.so"
+    path="$(realpath -e "$path")" || fail "Broken link for $lib.so"
+    owner="$(dpkg-query -S "$path")" || fail "No package owns $path"
+    packages+="${packages:+, }${owner%%:*}"
+  done
+  printf '%s\n' "$packages"
+}
+
 build_mele_system_package() {
   local revision=255117eee7e58f016a7a19db5e598c973d652847
   local work="$ROOT_DIR/artifacts/mele-system" src stage app deb
@@ -105,7 +118,10 @@ build_mele_system_package() {
   mkdir -p "$stage/DEBIAN" "$stage/etc/pins-mele" "$stage/usr/sbin" "$stage/usr/lib/systemd/system" "$app"
   cp -r "$work/export/app" "$app/"
   cp packaging/mele/mele.py "$app/"
-  python3 -m venv "$work/venv"
+  # Bundled wheels must match the system interpreter's minor version.
+  local python_minor
+  python_minor="$(/usr/bin/python3 -c 'import sys; print(sys.version_info.minor)')"
+  /usr/bin/python3 -m venv --clear "$work/venv"
   "$work/venv/bin/pip" install --disable-pip-version-check --no-compile --target "$app" -r "$work/export/requirements.txt"
   install -m 755 packaging/mele/pins-mele "$stage/usr/sbin/"
   install -m 644 packaging/mele/*.service packaging/mele/*.timer "$stage/usr/lib/systemd/system/"
@@ -120,7 +136,7 @@ Package: pins-mele-system
 Version: 1.0.6+${BUILD_NUMBER}
 Architecture: amd64
 Maintainer: PINS Team
-Depends: python3 (>= 3.12), python3 (<< 3.13), network-manager, wpasupplicant, dnsmasq-base, iw, iproute2, astap-cli, avahi-daemon, avahi-utils
+Depends: python3 (>= 3.$python_minor), python3 (<< 3.$((python_minor + 1))), network-manager, wpasupplicant, dnsmasq-base, iw, iproute2, astap-cli, avahi-daemon, avahi-utils
 Conflicts: pinsdaemon
 Description: MeLE system integration and read-only Touch-N-Stars status API
 EOF

@@ -71,7 +71,7 @@ package_mele_drivers() {
     cd "$fx" || exit 1
     autoreconf -fi
     ./configure
-    gcc -O2 -I. -I/usr/include/libusb-1.0 examples/{ezusb,fxload}.c -o "$private/fxload" -lusb-1.0
+    gcc -std=gnu17 -O2 -I. -I/usr/include/libusb-1.0 examples/{ezusb,fxload}.c -o "$private/fxload" -lusb-1.0
   )
   cp "$fx"/examples/{fxload.c,ezusb.c,ezusb.h} "$docs/"
   cp "$src/LICENSE" "$docs/"
@@ -94,12 +94,14 @@ package_mele_drivers() {
   install -m644 packaging/mele/99-pins-astro.rules "$rules/"
   udevadm verify "$rules/"*.rules
   install -Dm644 packaging/mele/indi-groups.conf "$stage/usr/lib/systemd/system/pins.service.d/indi-groups.conf"
+  local camera_packages
+  camera_packages="$(mele_runtime_packages libcfitsio libgphoto2 libgphoto2_port libraw libnova libjpeg)"
   cat > "$stage/DEBIAN/control" <<EOF
 Package: pins-mele-indi
 Version: $version
 Architecture: amd64
 Maintainer: PINS Team
-Depends: indi-bin (= $version), libindi1 (= $version), udev, libusb-1.0-0, libudev1, libcfitsio10t64, libgphoto2-6t64, libgphoto2-port12t64, libraw23t64, libnova-0.16-0t64, libjpeg-turbo8, libstdc++6, libgcc-s1, libc6
+Depends: indi-bin (= $version), libindi1 (= $version), udev, libusb-1.0-0, libudev1, $camera_packages, libstdc++6, libgcc-s1, libc6
 Description: Selected INDI drivers and USB access for the MeLE PINS service
 EOF
   dpkg-deb --root-owner-group --build "$stage" "$deb"

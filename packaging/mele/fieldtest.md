@@ -2,7 +2,7 @@
 
 [Deutsche Version](Feldtest_DE.md) · [Quick reference](README.md)
 
-For the Celeron N5105 with 8 GB RAM and Ubuntu Server 24.04 LTS (`amd64`).
+For the Celeron N5105 with 8 GB RAM and Ubuntu Server 24.04 or 26.04 LTS (`amd64`).
 This guide starts from an installed Ubuntu system. For initial setup, connect
 Ethernet with internet access, a monitor, and a keyboard. Leave astronomy
 accessories unplugged at first. Keep a smartphone or laptop on the same
@@ -29,7 +29,7 @@ ip -br -4 addr
 sudo ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 ```
 
-Expected: Ubuntu 24.04.x, `amd64`, and a non-root user. Reserve at least
+Expected: Ubuntu 24.04 or 26.04.x, `amd64`, and a non-root user. Reserve at least
 30 GB of free disk space for the source build, plus space for images. With
 8 GB RAM, 2–4 GB of swap is recommended as headroom. If memory is tight, run
 with `BUILD_JOBS=1`. Note your username, LAN IP, and SSH fingerprint. Work

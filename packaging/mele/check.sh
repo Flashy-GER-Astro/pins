@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run from the repository root on Ubuntu 24.04 with pins-mele-system installed.
+# Run from the repository root on Ubuntu 24.04 or 26.04 with pins-mele-system installed.
 # This check never changes the host network, credentials or sensor files.
 set -euo pipefail
 source packaging/mele/pins-mele

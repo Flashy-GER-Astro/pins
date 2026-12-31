@@ -63,7 +63,7 @@ check_required_repo_layout() {
   require_file "packaging/systemd/pins.service"
 }
 
-# Ubuntu Server 24.04, MeLE N5105 / 8 GB, from a dedicated Linux checkout:
+# Ubuntu Server 24.04 or 26.04, MeLE N5105 / 8 GB, from a dedicated Linux checkout:
 #   PINS_PROFILE=mele bash build-and-install-pins-x64.sh
 # Run as the login user with sudo access. The default profile keeps the full build.
 PINS_PROFILE="${PINS_PROFILE:-full}"
@@ -213,7 +213,7 @@ compute_source_fingerprint() {
     inputs+=("pins-local:$pins_head")
   fi
   inputs+=("pins-branch:$PINS_REPO_BRANCH")
-  inputs+=("runtime:$TARGET_RUNTIME")
+  inputs+=("runtime:$TARGET_RUNTIME" "os:$BUILD_OS")
   inputs+=("arch:$DEB_ARCH" "profile:$PINS_PROFILE" "user:$TARGET_USER" "install:$INSTALL_DIRECTORY" "plugins:$PLUGINS_INSTALL_BASE")
   inputs+=("opencvsharp-opencv:$OPENCVSHARP_OPENCV_VERSION")
   inputs+=("phd2-indi:$PHD2_INDI_VERSION")
@@ -415,7 +415,6 @@ install_build_prerequisites() {
   run_as_root apt-get update
   run_as_root apt-get install -y --no-install-recommends \
     "${profile_packages[@]}" \
-    apt-transport-https \
     autoconf \
     autoconf-archive \
     automake \
@@ -587,6 +586,18 @@ activate_opencv_environment() {
   export LD_LIBRARY_PATH="$OPENCV_INSTALL_PREFIX/lib:${LD_LIBRARY_PATH:-}"
 }
 
+opencv_profile_options() {
+  local -n options_ref="$1"
+  [[ "$PINS_PROFILE" == mele ]] || return 0
+  options_ref+=(-DCPU_BASELINE=SSE4_2 -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF
+    -DBUILD_EXAMPLES=OFF -DBUILD_opencv_python3=OFF -DBUILD_JAVA=OFF)
+  # FFmpeg 8 removed APIs used by OpenCV 4.11's videoio backend.
+  # Keep videoio itself for OpenCvSharp and leave INDI's dependencies intact.
+  if [[ "$BUILD_OS" == ubuntu:26.04 && "$OPENCV_REQUIRED_VERSION" == 4.11.* ]]; then
+    options_ref+=(-DWITH_FFMPEG=OFF)
+  fi
+}
+
 build_and_install_opencv_required_version() {
   log "Building OpenCV $OPENCV_REQUIRED_VERSION from source"
 
@@ -609,10 +620,7 @@ build_and_install_opencv_required_version() {
     -DOPENCV_GENERATE_PKGCONFIG=ON
   )
 
-  if [[ "$PINS_PROFILE" == mele ]]; then
-    cmake_args+=(-DCPU_BASELINE=SSE4_2 -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF
-      -DBUILD_EXAMPLES=OFF -DBUILD_opencv_python3=OFF -DBUILD_JAVA=OFF)
-  fi
+  opencv_profile_options cmake_args
 
   if is_truthy "$OPENCV_EXTRA_MODULES"; then
     wget -O "$opencv_contrib_zip" "https://github.com/opencv/opencv_contrib/archive/refs/tags/${OPENCV_REQUIRED_VERSION}.zip"
@@ -864,8 +872,8 @@ stage_opencvsharp_runtime_from_nuget() {
   log "Staged OpenCvSharp runtime library at: $stage_dir/libOpenCvSharpExtern.so"
 }
 
-install_mele_sdk() {
-  # Noble's dotnet-sdk-10.0 can be an older feature band than global.json.
+install_dotnet_10() {
+  # Ubuntu's dotnet-sdk-10.0 can be an older feature band than global.json.
   local sdk_version installer
   sdk_version="$(python3 -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')"
   local sdk_root="$HOME/.dotnet"
@@ -881,41 +889,6 @@ install_mele_sdk() {
     export DOTNET_ROOT="$sdk_root"
   fi
   dotnet --version || fail "No compatible SDK for global.json ($sdk_version)"
-}
-
-install_dotnet_10() {
-  if [[ "$PINS_PROFILE" == mele ]]; then
-    install_mele_sdk
-    return
-  fi
-
-  local dotnet_ok="false"
-
-  if command -v dotnet >/dev/null 2>&1; then
-    if dotnet --list-sdks | grep -q '^10\.'; then
-      dotnet_ok="true"
-    fi
-  fi
-
-  if [[ "$dotnet_ok" == "true" ]]; then
-    log ".NET 10 SDK already available"
-    return
-  fi
-
-  log "Installing .NET 10 SDK"
-  source /etc/os-release
-  local ms_repo_deb
-  ms_repo_deb="$(mktemp)"
-
-  if ! wget -q "https://packages.microsoft.com/config/ubuntu/${VERSION_ID}/packages-microsoft-prod.deb" -O "$ms_repo_deb"; then
-    fail "Failed to download Microsoft package feed for Ubuntu ${VERSION_ID}"
-  fi
-
-  run_as_root dpkg -i "$ms_repo_deb"
-  rm -f "$ms_repo_deb"
-
-  run_as_root apt-get update
-  run_as_root apt-get install -y dotnet-sdk-10.0
 }
 
 install_node_22() {
@@ -1047,7 +1020,7 @@ build_and_install_libgpiod() {
 build_sofa_shared() {
   local sources=(./*.c)
   printf '%s\0' "${sources[@]}" | grep -zvxF './t_sofa_c.c' |
-    xargs -0 -P "$BUILD_JOBS" -n 1 gcc -fPIC -O2 -c
+    xargs -0 -P "$BUILD_JOBS" -n 1 gcc -std=gnu17 -fPIC -O2 -c
   local objects=() src
   for src in "${sources[@]}"; do
     [[ "$src" == ./t_sofa_c.c ]] || objects+=("${src%.c}.o")
@@ -1241,6 +1214,11 @@ package_core_pins() {
   local installed_size
   installed_size="$(du -sk "$install_root" | cut -f1)"
 
+  local icu_package
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    icu_package="$(mele_runtime_packages libicuuc)"
+  fi
+
   {
     echo "Package: $DEB_PACKAGE"
     echo "Version: $PACKAGE_VERSION"
@@ -1251,7 +1229,7 @@ package_core_pins() {
     echo "Installed-Size: $installed_size"
     # P/Invoke loads the unversioned .so links supplied by Ubuntu's dev packages.
     if [[ "$PINS_PROFILE" == mele ]]; then
-      echo "Depends: libc6, libstdc++6, libgcc-s1, libicu74, libssl3t64, zlib1g, libusb-1.0-0, libcfitsio-dev, libraw-dev, libgphoto2-dev, indi-bin, systemd"
+      echo "Depends: libc6, libstdc++6, libgcc-s1, $icu_package, libssl3t64, zlib1g, libusb-1.0-0, libcfitsio-dev, libraw-dev, libgphoto2-dev, indi-bin, systemd"
     fi
     echo "Description: Pins build for Ubuntu x64"
   } > "$control_dir/control"
@@ -2316,15 +2294,32 @@ sys.exit(0 if ready else 1)' &&
   fail "PINS startup failed. Check journalctl -u pins.service -u sysupdate-api.service -n 100 and ports 4782, 8000, $NINA_API_PORT and $TNS_PORT."
 }
 
+configure_build_os() {
+  BUILD_OS="$1:$2"
+  case "$BUILD_OS" in
+    ubuntu:24.04) ;;
+    ubuntu:26.04)
+      # Older INDI subprojects still declare pre-3.5 CMake policies.
+      export CMAKE_POLICY_VERSION_MINIMUM="${CMAKE_POLICY_VERSION_MINIMUM:-3.5}"
+      ;;
+    *)
+      [[ "$PINS_PROFILE" != mele ]] || fail "MeLE requires Ubuntu 24.04 or 26.04 (detected $BUILD_OS)"
+      warn "Untested build system: $BUILD_OS"
+      ;;
+  esac
+  log "Build system: $BUILD_OS"
+}
+
 configure_profile() {
+  # shellcheck source=/dev/null
+  source /etc/os-release
+  configure_build_os "${ID:-unknown}" "${VERSION_ID:-unknown}"
+
   case "$PINS_PROFILE" in
     full) BUILD_JOBS="${BUILD_JOBS:-$(nproc)}" ;;
     mele)
       [[ "$TARGET_RUNTIME" == linux-x64 && "$DEB_ARCH" == amd64 && "$(dpkg --print-architecture)" == amd64 ]] ||
         fail "MeLE requires linux-x64 on amd64"
-      # shellcheck source=/dev/null
-      source /etc/os-release
-      [[ "$ID" == ubuntu && "$VERSION_ID" == 24.04 ]] || fail "MeLE requires Ubuntu 24.04"
       [[ "$EUID" != 0 && "$TARGET_USER" == "$(id -un)" ]] || fail "Run as the target login user with sudo access"
       [[ -d /run/systemd/system ]] || fail "MeLE requires a running systemd"
       BUILD_JOBS="${BUILD_JOBS:-2}"

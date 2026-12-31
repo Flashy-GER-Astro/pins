@@ -2,7 +2,7 @@
 
 [English guide](fieldtest.md)
 
-Für den Celeron N5105 mit 8 GB RAM und Ubuntu Server 24.04 LTS (amd64).
+Für den Celeron N5105 mit 8 GB RAM und Ubuntu Server 24.04 oder 26.04 LTS (amd64).
 Die Anleitung beginnt mit einem installierten Ubuntu. Für die Ersteinrichtung
 LAN mit Internet, Monitor und Tastatur anschließen. Astrozubehör zunächst
 abgezogen lassen. Ein Smartphone oder Notebook im selben Netz bereithalten.
@@ -29,7 +29,7 @@ ip -br -4 addr
 sudo ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 ```
 
-Erwartet werden Ubuntu 24.04.x, amd64 und ein Benutzer außer root. Für den
+Erwartet werden Ubuntu 24.04 oder 26.04.x, amd64 und ein Benutzer außer root. Für den
 Quellbuild vorsorglich 30 GB freien Platz einplanen, zusätzlich Platz für Bilder.
 Bei 8 GB RAM sind 2–4 GB Swap als Reserve sinnvoll. Bei wenig Speicher
 mit `BUILD_JOBS=1` starten. Benutzer, LAN-IP und SSH-Fingerabdruck notieren. Nur im vertrauenswürdigen

@@ -1,4 +1,6 @@
-# MeLE Quieter 3Q on Ubuntu Server 24.04 amd64
+# MeLE Quieter 3Q on Ubuntu Server 24.04 or 26.04 amd64
+
+Ubuntu 26.04.1 is experimental. Use standard amd64 on the N5105 and rebuild on the target release. The MeLE source build of OpenCV 4.11 on Ubuntu 26.04 omits the FFmpeg video backend because FFmpeg 8 removed APIs it uses. Plugins that require this backend may be affected. OpenCV videoio and the INDI camera drivers remain enabled.
 
 [Step-by-step installation and hardware test guide (English)](fieldtest.md) · [Deutsche Anleitung](Feldtest_DE.md)
 
