@@ -12,19 +12,24 @@ permissions:
   contents: read
 
 concurrency:
-  group: pr-${{ github.event.pull_request.number }}
+  group: build-test-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
-    name: Build and Test on Windows
-    runs-on: windows-latest
+    name: Build and Test on ${{ matrix.os }} x64
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
 
     steps:
     - name: Checkout repository
-      uses: nschloe/action-cached-lfs-checkout@v1
+      uses: actions/checkout@v4
       with:
-        submodules: recursive
+        lfs: true
+        persist-credentials: false
 
     - name: Test release workflow policy
       run: node --test .github/scripts/merge-version-pull-request.test.js
@@ -35,7 +40,10 @@ jobs:
         global-json-file: global.json
 
     - name: Restore NuGet packages
-      run: dotnet restore NINA.sln
+      run: |
+        dotnet restore NINA.Test/NINA.Test.csproj
+        dotnet restore NINA.Mcp.Test/NINA.Mcp.Test.csproj
+        dotnet restore NINA.GuideEngine.Test/NINA.GuideEngine.Test.csproj
 
     - name: Build main project
       run: dotnet build NINA/NINA.csproj --configuration Debug --no-restore
@@ -46,25 +54,36 @@ jobs:
     - name: Run MCP server unit tests
       run: dotnet test NINA.Mcp.Test/NINA.Mcp.Test.csproj --configuration Debug --no-build --logger "trx;LogFileName=mcp-test-results.trx" --results-directory ./TestResults
 
-    - name: Build test project
-      run: dotnet build NINA.Test/NINA.Test.csproj --configuration Debug --no-restore
-
-    - name: Run unit tests
-      run: dotnet test NINA.Test/NINA.Test.csproj --configuration Debug --no-build -p:PlatformTarget=x64 --logger "trx;LogFileName=test-results.trx" --results-directory ./TestResults
-
     - name: Build internal guider test project
       run: dotnet build NINA.GuideEngine.Test/NINA.GuideEngine.Test.csproj --configuration Debug --no-restore
 
     - name: Run internal guider unit tests
       run: dotnet test NINA.GuideEngine.Test/NINA.GuideEngine.Test.csproj --configuration Debug --no-build --filter "TestCategory!=Slow&TestCategory!=Benchmark&TestCategory!=Performance" --logger "trx;LogFileName=guider-test-results.trx" --results-directory ./TestResults
 
-    - name: Publish NUnit test results
-      uses: dorny/test-reporter@v2
+    - name: Build test project
+      run: dotnet build NINA.Test/NINA.Test.csproj --configuration Debug --no-restore
+
+    - name: Prepare Linux astronomy libraries and ephemeris
+      env:
+        BUILD_JOBS: '2'
+      run: |
+        source ./build-and-install-pins-x64.sh
+        external=NINA.Test/bin/Debug/net10.0/linux-x64/External
+        build_astronomy_assets "$external"
+        test -s "$external/JPLEPH"
+        python3 -c 'import ctypes, sys; [ctypes.CDLL(p) for p in sys.argv[1:]]' \
+          "$external/linux-x64/SOFA/libsofa_c.so" "$external/linux-x64/NOVAS/libnovas_c.so"
+
+    - name: Run unit tests
+      run: dotnet test NINA.Test/NINA.Test.csproj --configuration Debug --no-build -p:PlatformTarget=x64 --logger "trx;LogFileName=test-results.trx" --results-directory ./TestResults
+
+    - name: Upload NUnit test results
+      uses: actions/upload-artifact@v4
       if: ${{ !cancelled() }}
       with:
-        name: NUnit Tests
+        name: NUnit-${{ matrix.os }}-x64
         path: TestResults/*.trx
-        reporter: dotnet-trx
+        if-no-files-found: warn
 
   merge-version-pull-request:
     name: Merge Validated Version Pull Request

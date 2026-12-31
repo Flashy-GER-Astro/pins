@@ -6,9 +6,9 @@
 
 Build shape from `NINA.Test.csproj`:
 
-- Target framework: `net10.0-windows`
+- Target framework: `net10.0`
 - Test framework: NUnit
-- Platform target: `x64`
+- Linux runtime identifiers are `linux-x64` and `linux-arm64`.
 - References the main runtime libraries and the `NINA` executable project
 
 ## Test Organization
@@ -41,12 +41,11 @@ The `Sequencer/` subtree is especially deep and mirrors the production sequencer
 
 ## Shared Test Bootstrap
 
-`Usings.cs` contains a `[SetUpFixture]` that preloads native DLLs before test execution:
-
-- `SOFAlib.dll`
-- `NOVAS31lib.dll`
-
-That bootstrap is necessary because parts of the production astronomy code depend on native libraries being available in the test process.
+`Usings.cs` preloads SOFA and NOVAS. On Linux the test host looks for
+`External/linux-<arch>/SOFA/libsofa_c.so` and `External/linux-<arch>/NOVAS/libnovas_c.so`
+relative to the test output. NOVAS also uses `External/JPLEPH`.
+The Ubuntu x64 CI jobs use `build_astronomy_assets` from
+[`build-and-install-pins-x64.sh`](../build-and-install-pins-x64.sh) to prepare these files.
 
 ## Test Utilities
 

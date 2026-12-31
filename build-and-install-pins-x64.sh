@@ -1032,24 +1032,12 @@ build_sofa_shared() {
   gcc -shared -o libsofa_c.so "${objects[@]}" -lm
 }
 
-populate_external_bundle() {
-  log "Populating NINA/External from repository clone and source builds"
-
-  local external_repo_url="https://github.com/nitr57/pins.external"
-  local external_repo_branch="main"
+build_astronomy_assets() {
+  local external="$1"
+  local runtime_dir="$external/$TARGET_RUNTIME"
   local jpleph_url="https://github.com/isbeorn/nina.external/raw/refs/heads/master/JPLEPH"
-  local runtime_dir="NINA/External/$TARGET_RUNTIME"
-
-  clone_repo_fresh "$external_repo_url" "NINA/External" "$external_repo_branch"
-
-  pushd "NINA/External" >/dev/null
-  git lfs pull
-  popd >/dev/null
-
-  curl -L --fail --retry 3 --retry-delay 5 -o "NINA/External/JPLEPH" "$jpleph_url"
-  rm -f "NINA/External/.gitignore" "NINA/External/.gitattributes"
-
-  [[ -d "$runtime_dir" ]] || fail "$runtime_dir not found after repository clone"
+  mkdir -p "$external"
+  curl -L --fail --retry 3 --retry-delay 5 -o "$external/JPLEPH" "$jpleph_url"
 
   # Rebuild NOVAS and sync generated files into the runtime-specific external layout.
   pushd "NOVAS31" >/dev/null
@@ -1061,7 +1049,7 @@ populate_external_bundle() {
   cp -f "NOVAS31/libnovas_c.so" "$runtime_dir/NOVAS/libnovas_c.so"
   cp -f "NOVAS31/cio_ra.bin" "$runtime_dir/NOVAS/cio_ra.bin"
 
-  [[ -f "NINA/External/JPLEPH" ]] || fail "NINA/External/JPLEPH not found"
+  [[ -f "$external/JPLEPH" ]] || fail "$external/JPLEPH not found"
 
   # Build only the PIC objects needed by the shared library.
   pushd "SOFA/SOFA/src" >/dev/null
@@ -1070,6 +1058,26 @@ populate_external_bundle() {
 
   mkdir -p "$runtime_dir/SOFA"
   cp -f "SOFA/SOFA/src/libsofa_c.so" "$runtime_dir/SOFA/libsofa_c.so"
+}
+
+populate_external_bundle() {
+  log "Populating NINA/External from repository clone and source builds"
+
+  local external_repo_url="https://github.com/nitr57/pins.external"
+  local external_repo_branch="main"
+  local runtime_dir="NINA/External/$TARGET_RUNTIME"
+
+  clone_repo_fresh "$external_repo_url" "NINA/External" "$external_repo_branch"
+
+  pushd "NINA/External" >/dev/null
+  git lfs pull
+  popd >/dev/null
+
+  rm -f "NINA/External/.gitignore" "NINA/External/.gitattributes"
+
+  [[ -d "$runtime_dir" ]] || fail "$runtime_dir not found after repository clone"
+
+  build_astronomy_assets NINA/External
 
   # Keep the camera, filter wheel and focuser SDKs for the selected runtime.
   if [[ "$PINS_PROFILE" == mele ]]; then
