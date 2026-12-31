@@ -2377,10 +2377,6 @@ main() {
 
   ensure_repo_root
   if [[ "$PINS_PROFILE" == mele ]]; then
-    # Map source paths in portable PDBs, caller metadata and native debug data.
-    export PathMap="$ROOT_DIR=/_/pins,$HOME=/_/build"
-    export CFLAGS="${CFLAGS:+$CFLAGS }-ffile-prefix-map=$ROOT_DIR=/_/pins"
-    export CXXFLAGS="${CXXFLAGS:+$CXXFLAGS }-ffile-prefix-map=$ROOT_DIR=/_/pins"
     # shellcheck source=packaging/mele/build.sh
     source packaging/mele/build.sh
     source packaging/mele/drivers.sh
@@ -2394,6 +2390,22 @@ main() {
     setup_runtime_prerequisites
     print_summary
     return
+  fi
+
+  build_packages
+  install_built_packages
+  setup_runtime_prerequisites
+  save_successful_build_state
+
+  print_summary
+}
+
+build_packages() {
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    # Map source paths in portable PDBs, caller metadata and native debug data.
+    export PathMap="$ROOT_DIR=/_/pins,$HOME=/_/build"
+    export CFLAGS="${CFLAGS:+$CFLAGS }-ffile-prefix-map=$ROOT_DIR=/_/pins"
+    export CXXFLAGS="${CXXFLAGS:+$CXXFLAGS }-ffile-prefix-map=$ROOT_DIR=/_/pins"
   fi
 
   install_build_prerequisites
@@ -2437,11 +2449,6 @@ main() {
   else
     log "Skipping firmware bundle zip creation"
   fi
-  install_built_packages
-  setup_runtime_prerequisites
-  save_successful_build_state
-
-  print_summary
 }
 
 if [[ "${BASH_SOURCE[0]:-}" == "$0" || -z "${BASH_SOURCE[0]:-}" ]]; then

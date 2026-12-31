@@ -1,0 +1,105 @@
+name: PINS x64 Ubuntu 24.04 release
+
+on:
+  push:
+    tags: ['v*.*.*-x64']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing x64 tag
+        required: true
+        default: v1.0.0-x64
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mele-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    outputs:
+      source: ${{ steps.source.outputs.sha }}
+    steps:
+      - name: Validate release name
+        run: '[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-x64$ ]]'
+      - uses: actions/checkout@v4
+        with:
+          path: tools
+          sparse-checkout: packaging/mele
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          path: source
+          lfs: true
+          persist-credentials: false
+      - name: Use tagged application with release packaging from the workflow revision
+        id: source
+        working-directory: source
+        run: |
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          cp ../tools/build-and-install-pins-x64.sh .
+          cp -a ../tools/packaging/mele/. packaging/mele/
+          for script in build-and-install-pins-x64.sh packaging/mele/{*.sh,distribution/*.sh,deploy-postinst}; do
+            bash -n "$script"
+          done
+          bash packaging/mele/check-build.sh
+      - name: Build and package
+        working-directory: source
+        run: bash packaging/mele/distribution/bundle.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mele-noble
+          path: source/artifacts/release/
+          if-no-files-found: error
+          compression-level: 0
+
+  install:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: mele-noble
+      - name: Test release archive on a fresh runner
+        run: |
+          sha256sum -c SHA256SUMS
+          tar -xzf pins-*.tar.gz
+          cd pins-*/
+          bash install.sh
+          bash packaging/mele/check-installed.sh
+
+  draft:
+    needs: [build, install]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: mele-noble
+      - name: Attach verified files to a new draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SOURCE: ${{ needs.build.outputs.source }}
+        run: |
+          sha256sum -c SHA256SUMS
+          [[ "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" == "$SOURCE" ]]
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists for $TAG" >&2
+            exit 1
+          fi
+          gh release create "$TAG" --verify-tag --draft \
+            --title "PINS $TAG · Ubuntu 24.04 LTS amd64" \
+            --notes "MeLE Quieter 3Q. Source $SOURCE. Packaging $GITHUB_SHA. See INSTALL_DE.md or INSTALL_EN.md. Hardware test pending." \
+            pins-*.tar.gz SHA256SUMS INSTALL_DE.md INSTALL_EN.md
