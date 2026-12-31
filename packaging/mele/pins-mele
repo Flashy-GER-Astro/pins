@@ -85,7 +85,11 @@ fallback() {
 samba() {
   local conf=/etc/samba/smb.conf share=/etc/samba/pins-mele.conf account home folder
   if [[ "$1" == samba-on ]]; then
-    account="$(cat /etc/pins-mele/account)"
+    if [[ -f /etc/pins-mele/target ]]; then
+      account="$(head -n1 /etc/pins-mele/target)"
+    else
+      account="$(cat /etc/pins-mele/account)"
+    fi
     home="$(getent passwd "$account" | cut -d: -f6)"
     [[ -n "$home" && "$home" == /* ]] || die "No home for $account"
     folder="${2:-$home/Documents/N.I.N.A}"

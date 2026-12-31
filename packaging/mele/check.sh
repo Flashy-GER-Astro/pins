@@ -7,6 +7,7 @@ source packaging/mele/pins-mele
 # Stop at the first side effect. Never create a directory or modify Samba.
 (
   cat() { echo testuser; }
+  head() { echo testuser; }
   getent() { echo 'testuser:x:1000:1000::/home/testuser:/bin/bash'; }
   runuser() { echo "${!#}"; exit 0; }
   [[ "$(samba samba-on /home/testuser/Images/)" == /home/testuser/Images ]]

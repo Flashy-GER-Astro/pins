@@ -1,0 +1,53 @@
+#!/bin/bash
+set -euo pipefail
+
+case "$1" in configure|remove|upgrade) ;; *) exit 0 ;; esac
+if [[ "$1" != configure && "$DPKG_MAINTSCRIPT_PACKAGE" == pins && -d /run/systemd/system ]]; then
+  systemctl stop pins.service || true
+  if [[ "$1" == remove ]]; then
+    systemctl disable pins.service || true
+    rm -f /etc/systemd/system/pins.service.d/target.conf
+  fi
+fi
+if [[ ! -f /etc/pins-mele/target ]]; then
+  [[ "$1" == configure ]] || exit 0
+  echo "Run the MeLE installer as the intended login user before installing PINS." >&2
+  exit 1
+fi
+mapfile -t target < /etc/pins-mele/target
+account="${target[0]}"
+if ! uid="$(id -u "$account")" || [[ "$uid" == 0 ]]; then
+  [[ "$1" != configure ]] && exit 0
+  exit 1
+fi
+case "$DPKG_MAINTSCRIPT_PACKAGE" in
+  pins) folder=core; destination="${target[1]}" ;;
+  pins-plugin-ninaapi) folder=ninaAPI; destination="${target[2]}/$folder" ;;
+  pins-plugin-touch-n-stars) folder=Touch-N-Stars; destination="${target[2]}/$folder" ;;
+  *) exit 1 ;;
+esac
+[[ "$destination" == /* && "$destination" != / ]]
+if [[ "$1" != configure ]]; then
+  # Only remove files still identical to the package. Keep profiles and captures.
+  runuser -u "$account" -- bash -s -- "/usr/lib/pins-mele/$folder" "$destination" <<'CLEAN'
+[[ -d "$2" ]] || exit 0
+cd "$1" || exit 0
+while IFS= read -r -d '' file; do
+  if [[ -f "$2/$file" && ! -L "$2/$file" ]] && cmp -s "$file" "$2/$file"; then
+    rm -f -- "$2/$file"
+  fi
+done < <(find . -type f -print0)
+CLEAN
+  exit 0
+fi
+# Never follow user-controlled paths with root privileges or delete user data.
+runuser -u "$account" -- mkdir -p -- "$destination"
+runuser -u "$account" -- rsync -a --no-owner --no-group "/usr/lib/pins-mele/$folder/" "$destination/"
+if [[ "$folder" == core ]]; then
+  runuser -u "$account" -- sh -c 'printf "%s\n" "$1" > "$1/.install_path"' sh "$destination"
+  if [[ -d /run/systemd/system ]]; then
+    systemctl daemon-reload
+    systemctl enable pins.service
+    systemctl restart pins.service
+  fi
+fi

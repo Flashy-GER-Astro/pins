@@ -75,11 +75,9 @@ BUILD_CONFIGURATION="${BUILD_CONFIGURATION:-Release}"
 TARGET_RUNTIME="${TARGET_RUNTIME:-linux-x64}"
 PLUGIN_TARGET_FRAMEWORK="${PLUGIN_TARGET_FRAMEWORK:-net10.0}"
 
-TARGET_USER="${TARGET_USER:-${SUDO_USER:-$USER}}"
+TARGET_USER="${TARGET_USER:-${SUDO_USER:-$(id -un)}}"
 TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6 || true)"
-if [[ -z "$TARGET_HOME" ]]; then
-  TARGET_HOME="/home/$TARGET_USER"
-fi
+[[ "$TARGET_HOME" == /* && "$TARGET_HOME" != / ]] || fail "No usable home for $TARGET_USER"
 
 PINS_REPO_URL="${PINS_REPO_URL:-https://github.com/Flashy-GER-Astro/pins.git}"
 PINS_REPO_BRANCH="${PINS_REPO_BRANCH:-develop}"
@@ -1158,7 +1156,9 @@ build_core_pins_package() {
   rm -rf "$PACKAGE_ROOT"
   mkdir -p "$PACKAGE_ROOT/pins"
   rsync -a "$publish_root/" "$PACKAGE_ROOT/pins/"
-  echo "$INSTALL_DIRECTORY" > "$PACKAGE_ROOT/pins/.install_path"
+  if [[ "$PINS_PROFILE" != mele ]]; then
+    echo "$INSTALL_DIRECTORY" > "$PACKAGE_ROOT/pins/.install_path"
+  fi
 
   local compat_dll="System.Windows.Compat/bin/$BUILD_CONFIGURATION/net10.0/System.Windows.dll"
   [[ -f "$compat_dll" ]] || fail "Compat build missing at $compat_dll"
@@ -1180,6 +1180,9 @@ package_core_pins() {
 
   local deb_root="$DEB_ROOT"
   local install_root="$deb_root/${INSTALL_DIRECTORY#/}"
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    install_root="$deb_root/usr/lib/pins-mele/core"
+  fi
   local control_dir="$deb_root/DEBIAN"
 
   rm -rf "$deb_root"
@@ -1189,12 +1192,12 @@ package_core_pins() {
   local service_path="$deb_root/etc/systemd/system/pins.service"
   mkdir -p "$(dirname "$service_path")"
   cp packaging/systemd/pins.service "$service_path"
-  sed -i \
-    -e "s|/home/pi/pins|$INSTALL_DIRECTORY|g" \
-    -e "s|User=pi|User=$TARGET_USER|g" \
-    -e "s|Group=pi|Group=$TARGET_GROUP|g" \
-    "$service_path"
   if [[ "$PINS_PROFILE" == mele ]]; then
+    rm -f "$install_root/.install_path"
+    # SourceLink metadata in portable symbols can contain absolute checkout paths.
+    find "$install_root" -type f -iname '*.pdb' -delete
+    # The installer supplies the local identity and executable via a drop-in.
+    sed -i '/^\(User\|Group\|ExecStart\|WorkingDirectory\)=/d' "$service_path"
     # INDI inherits this path. Putting Ubuntu's multiarch directory first
     # selects Noble's older libXISF.so.0 despite the locally built version.
     local library_path="$LIBXISF_INSTALL_PREFIX/lib"
@@ -1204,17 +1207,25 @@ package_core_pins() {
     # Native PINS adapters use dlopen, outside the INDI executables' RUNPATH.
     library_path+=":/usr/lib/pins-indi"
     sed -i "s|^Environment=\"LD_LIBRARY_PATH=.*|Environment=\"LD_LIBRARY_PATH=$library_path\"|" "$service_path"
-  elif [[ -n "$host_multiarch" ]]; then
-    sed -i -e "s|aarch64-linux-gnu|$host_multiarch|g" "$service_path"
+  else
+    sed -i -e "s|^ExecStart=.*|ExecStart=$INSTALL_DIRECTORY/NINA|" \
+      -e "s|^WorkingDirectory=.*|WorkingDirectory=$INSTALL_DIRECTORY/|" \
+      -e "s|^User=.*|User=$TARGET_USER|" -e "s|^Group=.*|Group=$TARGET_GROUP|" "$service_path"
+    if [[ -n "$host_multiarch" ]]; then
+      sed -i -e "s|aarch64-linux-gnu|$host_multiarch|g" "$service_path"
+    fi
   fi
   chmod 644 "$service_path"
 
-  cp packaging/mele/core-postinst "$control_dir/postinst"
   cp packaging/debian/prerm "$control_dir/prerm"
-  sed -i \
-    -e "s|@OWNER@|$TARGET_USER:$TARGET_GROUP|g" \
-    -e "s|@INSTALL@|$INSTALL_DIRECTORY|g" \
-    "$control_dir/postinst"
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    cp packaging/mele/deploy-postinst "$control_dir/postinst"
+    cp packaging/mele/deploy-postinst "$control_dir/prerm"
+  else
+    sed -e "s|@OWNER@|$TARGET_USER:$TARGET_GROUP|g" \
+      -e "s|@INSTALL@|$INSTALL_DIRECTORY|g" \
+      packaging/mele/core-postinst > "$control_dir/postinst"
+  fi
   chmod 755 "$control_dir/postinst" "$control_dir/prerm"
 
   local installed_size
@@ -1235,7 +1246,7 @@ package_core_pins() {
     echo "Installed-Size: $installed_size"
     # P/Invoke loads the unversioned .so links supplied by Ubuntu's dev packages.
     if [[ "$PINS_PROFILE" == mele ]]; then
-      echo "Depends: libc6, libstdc++6, libgcc-s1, $icu_package, libssl3t64, zlib1g, libusb-1.0-0, libcfitsio-dev, libraw-dev, libgphoto2-dev, indi-bin, systemd"
+      echo "Depends: rsync, libc6, libstdc++6, libgcc-s1, $icu_package, libssl3t64, zlib1g, libusb-1.0-0, libcfitsio-dev, libraw-dev, libgphoto2-dev, indi-bin, systemd"
     fi
     echo "Description: Pins build for Ubuntu x64"
   } > "$control_dir/control"
@@ -1259,7 +1270,7 @@ build_pinsdaemon_package() {
   mkdir -p build/usr/local/bin
   mkdir -p build/etc/systemd/system
   mkdir -p build/etc/sudoers.d
-  mkdir -p build/home/$TARGET_USER/pins-scripts
+  mkdir -p "build$TARGET_HOME/pins-scripts"
   mkdir -p build/lib/udev/rules.d
   mkdir -p build/DEBIAN
 
@@ -1276,7 +1287,7 @@ build_pinsdaemon_package() {
   cp scripts/install-indi-package.sh build/usr/local/bin/
   cp scripts/ensure-astap-data-links.sh build/usr/local/bin/
 
-  cp scripts/hotspot.sh build/home/$TARGET_USER/pins-scripts/
+  cp scripts/hotspot.sh "build$TARGET_HOME/pins-scripts/"
 
   cp systemd/sysupdate-api.service build/etc/systemd/system/
   cp packaging/zz-pins.rules build/lib/udev/rules.d/zz-pins.rules
@@ -1420,6 +1431,9 @@ build_plugin_deb() {
 
   local deb_root="$PLUGIN_DEB_BASE/$deb_package"
   local install_root="$deb_root$PLUGINS_INSTALL_BASE/$install_folder"
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    install_root="$deb_root/usr/lib/pins-mele/$install_folder"
+  fi
   local control_dir="$deb_root/DEBIAN"
 
   rm -rf "$deb_root"
@@ -1441,9 +1455,12 @@ build_plugin_deb() {
     rm -rf "$install_root/app"
     cp -a "$app_dir" "$install_root/app"
   fi
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    find "$install_root" -type f -iname '*.pdb' -delete
+  fi
 
   local installed_size
-  installed_size="$(du -sk "$deb_root$PLUGINS_INSTALL_BASE" | cut -f1)"
+  installed_size="$(du -sk "$install_root" | cut -f1)"
 
   {
     echo "Package: $deb_package"
@@ -1453,17 +1470,23 @@ build_plugin_deb() {
     echo "Architecture: $DEB_ARCH"
     echo "Maintainer: PINS Team"
     echo "Installed-Size: $installed_size"
+    if [[ "$PINS_PROFILE" == mele ]]; then echo "Depends: rsync"; fi
     echo "Description: NINA plugin package for $install_folder"
   } > "$control_dir/control"
 
-  {
-    echo "#!/bin/sh"
-    echo "set -e"
-    echo "chown $TARGET_USER:$TARGET_GROUP \"$(dirname "$PLUGINS_INSTALL_BASE")\" || true"
-    echo "chown $TARGET_USER:$TARGET_GROUP \"$PLUGINS_INSTALL_BASE\" || true"
-    echo "chown -R $TARGET_USER:$TARGET_GROUP \"$PLUGINS_INSTALL_BASE/$install_folder\" || true"
-    echo "exit 0"
-  } > "$control_dir/postinst"
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    cp packaging/mele/deploy-postinst "$control_dir/postinst"
+    install -m755 packaging/mele/deploy-postinst "$control_dir/prerm"
+  else
+    {
+      echo "#!/bin/sh"
+      echo "set -e"
+      echo "chown $TARGET_USER:$TARGET_GROUP \"$(dirname "$PLUGINS_INSTALL_BASE")\" || true"
+      echo "chown $TARGET_USER:$TARGET_GROUP \"$PLUGINS_INSTALL_BASE\" || true"
+      echo "chown -R $TARGET_USER:$TARGET_GROUP \"$PLUGINS_INSTALL_BASE/$install_folder\" || true"
+      echo "exit 0"
+    } > "$control_dir/postinst"
+  fi
   chmod 755 "$control_dir/postinst"
 
   local deb_path="$PLUGIN_ARTIFACT_DIR/${deb_package}_${plugin_version}_${DEB_ARCH}_${RELEASE_DATE}.deb"
@@ -2073,6 +2096,7 @@ install_built_packages() {
 
   if [[ "$PINS_PROFILE" == mele ]]; then
     prepare_mele_home
+    configure_mele_target
     # The manifest contains absolute paths. Resolve dependencies and run
     # package maintainer scripts once, including on a cached reinstall.
     run_as_root apt-get install -y --no-remove --no-install-recommends --reinstall "${unique_debs[@]}"
@@ -2081,11 +2105,6 @@ install_built_packages() {
     run_as_root apt-get -f install -y
     run_as_root dpkg -i "${unique_debs[@]}"
   fi
-
-  local nina_data_dir="$TARGET_HOME/.local/share/NINA"
-  local nina_config_dir="$TARGET_HOME/.config/NINA"
-  run_as_root mkdir -p "$nina_data_dir" "$nina_config_dir"
-  run_as_root chown -R "$TARGET_USER:$TARGET_GROUP" "$nina_data_dir" "$nina_config_dir"
 
   if [[ "$PINS_PROFILE" == mele ]]; then
     setup_mele_astap
@@ -2098,6 +2117,11 @@ install_built_packages() {
     verify_mele_services
     return
   fi
+
+  local nina_data_dir="$TARGET_HOME/.local/share/NINA"
+  local nina_config_dir="$TARGET_HOME/.config/NINA"
+  run_as_root mkdir -p "$nina_data_dir" "$nina_config_dir"
+  run_as_root chown -R "$TARGET_USER:$TARGET_GROUP" "$nina_data_dir" "$nina_config_dir"
 
   local phd2_service_path="/etc/systemd/system/phd2.service"
   if [[ -f "$phd2_service_path" ]]; then
@@ -2353,6 +2377,10 @@ main() {
 
   ensure_repo_root
   if [[ "$PINS_PROFILE" == mele ]]; then
+    # Map source paths in portable PDBs, caller metadata and native debug data.
+    export PathMap="$ROOT_DIR=/_/pins,$HOME=/_/build"
+    export CFLAGS="${CFLAGS:+$CFLAGS }-ffile-prefix-map=$ROOT_DIR=/_/pins"
+    export CXXFLAGS="${CXXFLAGS:+$CXXFLAGS }-ffile-prefix-map=$ROOT_DIR=/_/pins"
     # shellcheck source=packaging/mele/build.sh
     source packaging/mele/build.sh
     source packaging/mele/drivers.sh

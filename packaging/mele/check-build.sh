@@ -53,6 +53,39 @@ configure_profile
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
+# The same package must work for different accounts, including homes outside /home.
+(
+  mkdir -p artifacts packaging "$tmp/package/pins"
+  ln -s "$ROOT_DIR/packaging/mele" packaging/mele
+  ln -s "$ROOT_DIR/packaging/debian" packaging/debian
+  ln -s "$ROOT_DIR/packaging/systemd" packaging/systemd
+  TARGET_USER=examplebuild
+  TARGET_GROUP=examplegroup
+  INSTALL_DIRECTORY=/srv/observatory/examplebuild/pins
+  PACKAGE_ROOT="$tmp/package"
+  DEB_ROOT="$tmp/stage"
+  PACKAGE_VERSION=1.0
+  echo "$INSTALL_DIRECTORY" > "$PACKAGE_ROOT/pins/.install_path"
+  echo "$INSTALL_DIRECTORY" > "$PACKAGE_ROOT/pins/debug.pdb"
+  touch "$PACKAGE_ROOT/pins/NINA"
+  mele_runtime_packages() { echo libicu78; }
+  package_core_pins
+  [[ -f "$DEB_ROOT/usr/lib/pins-mele/core/NINA" && ! -e "$DEB_ROOT/srv" ]]
+  if grep -rE 'examplebuild|examplegroup|/home/pi' "$DEB_ROOT"; then
+    echo "Build account leaked into the package" >&2
+    exit 1
+  fi
+  run_as_root() { cp "$3" "$tmp/${4##*/}"; }
+  PLUGINS_INSTALL_BASE=/srv/observatory/examplebuild/plugins
+  configure_mele_target
+  grep -qx 'User=examplebuild' target.conf
+  grep -qx 'Group=examplegroup' target.conf
+  grep -qx 'ExecStart=/srv/observatory/examplebuild/pins/NINA' target.conf
+  grep -qx "$PLUGINS_INSTALL_BASE" target
+)
+unlink packaging/mele
+unlink packaging/debian
+unlink packaging/systemd
 git init -q
 mkdir -p packaging/mele/subdir artifacts
 echo source > sample.cs

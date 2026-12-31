@@ -40,7 +40,7 @@ build_mele_drivers() {
         options+=("-DWITH_$brand=OFF")
       done
     fi
-    cmake -S "$src/indi-$component" -B "$work/indi-$component" -G Ninja \
+    cmake --fresh -S "$src/indi-$component" -B "$work/indi-$component" -G Ninja \
       -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
       -DCMAKE_PREFIX_PATH="$prefix;$core" -DCMAKE_INSTALL_RPATH=/usr/lib/pins-indi \
       "${options[@]}"

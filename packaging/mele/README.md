@@ -5,8 +5,12 @@ Ubuntu 26.04.1 is experimental. Use standard amd64 on the N5105 and rebuild on t
 [Step-by-step installation and hardware test guide (English)](fieldtest.md) · [Deutsche Anleitung](Feldtest_DE.md)
 
 Run from a dedicated Linux checkout as the intended login user with sudo access.
-The installer replaces its external SDK and plugin checkouts. The generated
-packages refer to this user's account and home directory. The `.NET` SDK version
+The installer replaces its external SDK and plugin checkouts. Core and plugin
+packages stage files under `/usr/lib/pins-mele`. The installer records the
+login account and destinations locally in `/etc/pins-mele/target` and creates
+`/etc/systemd/system/pins.service.d/target.conf`. Run the installer on each
+target before using individual packages. Deployment into the home directory
+runs as the login user and requires space for a second copy. The `.NET` SDK version
 follows [`global.json`](../../global.json) (`10.0.400`, `rollForward: latestPatch`).
 
 ```bash

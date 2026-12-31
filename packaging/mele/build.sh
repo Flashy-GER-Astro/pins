@@ -84,6 +84,20 @@ prepare_mele_home() {
   done
 }
 
+configure_mele_target() {
+  # Never interpolate arbitrary shell or systemd directives into a root unit.
+  [[ "$INSTALL_DIRECTORY" =~ ^/[a-zA-Z0-9_./+-]+$ && "$PLUGINS_INSTALL_BASE" =~ ^/[a-zA-Z0-9_./+-]+$ ]] ||
+    fail "Expected absolute installation paths without spaces or special characters"
+  local config
+  config="$(mktemp)"
+  printf '%s\n' "$TARGET_USER" "$INSTALL_DIRECTORY" "$PLUGINS_INSTALL_BASE" > "$config"
+  run_as_root install -Dm600 "$config" /etc/pins-mele/target
+  printf '[Service]\nUser=%s\nGroup=%s\nWorkingDirectory=%s\nExecStart=%s/NINA\n' \
+    "$TARGET_USER" "$TARGET_GROUP" "$INSTALL_DIRECTORY" "$INSTALL_DIRECTORY" > "$config"
+  run_as_root install -Dm644 "$config" /etc/systemd/system/pins.service.d/target.conf
+  rm -f "$config"
+}
+
 # Resolve the actual ABI packages behind the development symlinks on this host.
 mele_runtime_packages() {
   local lib path owner packages=""
@@ -123,9 +137,10 @@ build_mele_system_package() {
   python_minor="$(/usr/bin/python3 -c 'import sys; print(sys.version_info.minor)')"
   /usr/bin/python3 -m venv --clear "$work/venv"
   "$work/venv/bin/pip" install --disable-pip-version-check --no-compile --target "$app" -r "$work/export/requirements.txt"
+  # Console entry points reference the temporary build venv. The service uses python3 -m.
+  rm -rf "$app/bin"
   install -m 755 packaging/mele/pins-mele "$stage/usr/sbin/"
   install -m 644 packaging/mele/*.service packaging/mele/*.timer "$stage/usr/lib/systemd/system/"
-  printf '%s\n' "$TARGET_USER" > "$stage/etc/pins-mele/account"
   # Shared Vue compatibility token for status endpoints only.
   grep '^Environment="API_TOKEN=' "$work/export/systemd/sysupdate-api.service" |
     sed 's/^Environment="//;s/"$//' > "$stage/etc/pins-mele/device.env"

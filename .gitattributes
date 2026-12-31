@@ -26,6 +26,7 @@ packaging/**/*.timer text eol=lf
 packaging/**/postinst text eol=lf
 packaging/**/prerm text eol=lf
 packaging/mele/core-postinst text eol=lf
+packaging/mele/deploy-postinst text eol=lf
 packaging/mele/pins-mele text eol=lf
 packaging/mele/*.py text eol=lf
 packaging/mele/*.rules text eol=lf
