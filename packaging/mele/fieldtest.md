@@ -193,6 +193,22 @@ Expect six distinct, readable images before the abort test. If anything fails
 here, investigate the software first. Afterwards disconnect the simulators and
 create a separate profile for real hardware.
 
+### Guiding and dithering with the simulator
+
+1. In the test profile select **Internal Guider** under **Equipment → Guider**.
+   In the guider settings select **Simulator** as the guide source. This
+   simulates both the guide camera and the mount. Reconnect the guider to
+   apply the source.
+2. On the **Guiding** page start guiding. Check that the calibration finishes,
+   the state reaches **Guiding**, and guide steps appear.
+3. In the wizard's dither step enter the desired shift in imaging camera
+   pixels and apply the result. Check that the guide scope focal length,
+   the guide camera pixel size and binning, and the imaging scale match
+   the test configuration. Reopen the step and check the saved value.
+4. Trigger a dither on the **Guiding** page. Check that settling completes
+   and guide corrections resume. Stop guiding and disconnect the simulator
+   before switching profiles.
+
 ## 7. USB and real hardware one by one
 
 This profile installs INDI Core `2.1.9` with simulators and built-in drivers

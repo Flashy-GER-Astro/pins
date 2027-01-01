@@ -187,6 +187,29 @@ Vor dem Abbruchtest sechs unterschiedliche, lesbare Bilder erwarten.
 Bei Fehlern hier zunächst die Software prüfen. Danach Simulatoren trennen
 und für echte Geräte ein separates Profil verwenden.
 
+### Guiding und Dithering mit dem Simulator
+
+1. Im Testprofil unter **Ausrüstung → Guider** den **internen Guider**
+   auswählen. In den Guider-Einstellungen **Simulator** als Quelle wählen.
+   Damit werden Guidekamera und Montierung simuliert. Den Guider neu
+   verbinden, damit die Quelle übernommen wird.
+2. Auf der Seite **Guiding** die Nachführung starten. Prüfen, ob die
+   Kalibrierung endet, der Zustand **Guiding** erreicht wird und
+   Korrekturschritte erscheinen.
+3. Im Dither-Schritt des Assistenten die gewünschte Verschiebung in Pixeln
+   der Aufnahmekamera eingeben und das Ergebnis übernehmen. Prüfen, ob
+   Leitrohrbrennweite, Pixelgröße und Binning der Guidekamera sowie der
+   Abbildungsmaßstab der Aufnahmekamera zur Testkonfiguration passen.
+   Den Schritt erneut öffnen und den gespeicherten Wert kontrollieren.
+4. Auf der Seite **Guiding** einen Dither auslösen. Prüfen, ob sich die
+   Nachführung danach stabilisiert und die Korrekturen wieder einsetzen.
+   Vor dem Profilwechsel das Guiding stoppen und den Simulator trennen.
+
+PHD2 ist optional. Bei Bedarf PHD2 separat in einer grafischen Sitzung
+starten und dort den Server aktivieren. In Touch-N-Stars unter **Ausrüstung
+→ Guider** PHD2 auswählen und Host und Port einstellen. Die
+[MeLE-Anleitung](README.md#guiding-and-dithering) beschreibt die Einrichtung.
+
 ## 7. USB und echte Geräte einzeln testen
 
 Das Profil installiert INDI Core 2.1.9 mit Simulatoren und unter anderem

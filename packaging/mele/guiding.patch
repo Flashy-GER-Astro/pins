@@ -1,0 +1,180 @@
+diff --git a/src/components/guider/PHD2/selectGuiderCam.vue b/src/components/guider/PHD2/selectGuiderCam.vue
+index 4588e50..ea9067e 100644
+--- a/src/components/guider/PHD2/selectGuiderCam.vue
++++ b/src/components/guider/PHD2/selectGuiderCam.vue
+@@ -64,8 +64,8 @@ const selectedCam = ref('');
+ const isLoading = ref(false);
+ const borderClass = ref('border-line-strong');
+ 
+-// auto: the initial load on mount. It only probes PHD2 quietly - a stopped PHD2 service is
+-// normal at startup and must not raise toasts; errors are reported on user actions only.
++// Only load automatically for a connected PHD2 guider. Otherwise the rescan button
++// starts an explicit connection attempt.
+ async function loadCameras(withRescan = false, { auto = false } = {}) {
+   if (store.profileInfo.GuiderSettings.GuiderName !== 'PHD2_Single') {
+     withRescan = false;
+@@ -168,13 +168,15 @@ watch(
+   async ([guiderName, phd2Camera, phd2CameraId], oldValues) => {
+     if (!store.isPINS) return;
+     if (guiderName !== 'PHD2_Single') return;
+-    if (guiderStore.guidecamManualVnc) {
++    if (phd2Camera === 'Manual') {
++      guiderStore.guidecamManualVnc = true;
+       selectedCam.value = MANUAL_VNC;
+-    } else if (phd2Camera && phd2CameraId) {
+-      selectedCam.value = phd2Camera + ':' + phd2CameraId;
++    } else {
++      guiderStore.guidecamManualVnc = false;
++      selectedCam.value = phd2Camera && phd2CameraId ? phd2Camera + ':' + phd2CameraId : '';
+     }
+     const isFirstRun = !oldValues;
+-    if (isFirstRun) {
++    if (isFirstRun && store.guiderInfo?.Connected && store.guiderInfo.DeviceId === 'PHD2_Single') {
+       await loadCameras(false, { auto: true });
+     } else {
+       validateSelection();
+diff --git a/src/components/setupWizard/GuiderDitherCalculator.vue b/src/components/setupWizard/GuiderDitherCalculator.vue
+index 0ba6e8a..e33f7a1 100644
+--- a/src/components/setupWizard/GuiderDitherCalculator.vue
++++ b/src/components/setupWizard/GuiderDitherCalculator.vue
+@@ -225,6 +225,7 @@ onMounted(async () => {
+     await nativeGuiderStore.loadSettings();
+     return;
+   }
++  if (!store.guiderInfo?.Connected || store.guiderInfo.DeviceId !== 'PHD2_Single') return;
+   // All four are only reachable in PINS and no-op elsewhere. The focal length is
+   // fetched here rather than relying on a sibling component having loaded it -
+   // guideScale is useless without it, and the calculator has to stand on its own.
+@@ -244,7 +245,13 @@ async function applyDitherPixels() {
+   isApplying.value = true;
+   errorMessage.value = '';
+   try {
+-    await apiService.profileChangeValue('GuiderSettings-DitherPixels', ditherGuidePixels.value);
++    const result = await apiService.profileChangeValue(
++      'GuiderSettings-DitherPixels',
++      ditherGuidePixels.value
++    );
++    if (result?.Success === false) {
++      throw new Error(result.Error || t('components.backendErrors.noReason'));
++    }
+     await store.fetchProfilInfos();
+   } catch (error) {
+     console.error('[PinsWizard] Applying dither pixels failed:', error);
+diff --git a/src/components/setupWizard/steps/WizardDitherStep.vue b/src/components/setupWizard/steps/WizardDitherStep.vue
+index 8e0634d..56a042f 100644
+--- a/src/components/setupWizard/steps/WizardDitherStep.vue
++++ b/src/components/setupWizard/steps/WizardDitherStep.vue
+@@ -9,7 +9,7 @@
+       </p>
+     </div>
+ 
+-    <GuiderDitherCalculator />
++    <GuiderDitherCalculator v-if="profileLoaded" />
+ 
+     <!-- Why there is a conversion at all: for those who want to know, after the plain part. -->
+     <p class="text-xs text-content-faint">
+@@ -19,7 +19,7 @@
+ </template>
+ 
+ <script setup>
+-import { onMounted } from 'vue';
++import { onMounted, ref } from 'vue';
+ import { useI18n } from 'vue-i18n';
+ import { apiStore } from '@/store/store';
+ import GuiderDitherCalculator from '../GuiderDitherCalculator.vue';
+@@ -29,5 +29,9 @@ const store = apiStore();
+ 
+ // The camera step may have just written PixelSize - read the profile again so
+ // the imaging scale is current.
+-onMounted(() => store.fetchProfilInfos());
++const profileLoaded = ref(false);
++onMounted(async () => {
++  await store.fetchProfilInfos();
++  profileLoaded.value = true;
++});
+ </script>
+diff --git a/src/components/setupWizard/steps/WizardGuiderStep.vue b/src/components/setupWizard/steps/WizardGuiderStep.vue
+index bc7f322..376db72 100644
+--- a/src/components/setupWizard/steps/WizardGuiderStep.vue
++++ b/src/components/setupWizard/steps/WizardGuiderStep.vue
+@@ -63,7 +63,7 @@
+ 
+     <!-- PHD2 enumerates its own drivers, so unlike every other device step there
+          is no INDI driver to pick here. -->
+-    <div v-else-if="!isNativeGuider" class="flex flex-col gap-1">
++    <div v-else-if="showPHD2Settings" class="flex flex-col gap-1">
+       <span class="text-xs font-semibold uppercase text-content-muted">
+         {{ t('components.setupWizard.guider.guideCamera') }}
+       </span>
+@@ -140,7 +140,7 @@
+ 
+     <!-- 3. Guide scope focal length. This lives in the PHD2 profile, not in
+          NINA's - there is no GuiderSettings-FocalLength. -->
+-    <div v-else class="flex flex-col gap-1">
++    <div v-else-if="showPHD2Settings" class="flex flex-col gap-1">
+       <span class="text-xs font-semibold uppercase text-content-muted">
+         {{ t('components.setupWizard.guider.focalLength') }}
+       </span>
+@@ -293,6 +293,7 @@ const showGuiderList = computed(
+   () =>
+     nativeGuiderOffered.value === false || (store.guiderInfo?.Connected && !isNativeGuider.value)
+ );
++const showPHD2Settings = computed(() => showGuiderList.value && !isNativeGuider.value);
+ 
+ const connectingNative = ref(false);
+ const nativeConnectFailed = ref(false);
+diff --git a/src/services/api/phd2.js b/src/services/api/phd2.js
+index f00da3e..b2f094c 100644
+--- a/src/services/api/phd2.js
++++ b/src/services/api/phd2.js
+@@ -1,5 +1,6 @@
+ import axios from 'axios';
+ import { getUrls } from './core';
++import { apiStore } from '@/store/store';
+ 
+ export default {
+   //------------------------------------- PHD2 ------------------------------------------
+@@ -8,11 +9,13 @@ export default {
+   async connectPHD2({ quiet = false } = {}) {
+     try {
+       const { API_URL } = getUrls();
++      const profile = apiStore().profileInfo?.GuiderSettings;
++      const port = Number(profile?.PHD2ServerPort) || 4400;
+       const response = await axios.post(
+         `${API_URL}phd2/connect`,
+         {
+-          instance: 1,
+-          hostname: 'localhost',
++          instance: port - 4399,
++          hostname: profile?.PHD2ServerUrl || 'localhost',
+         },
+         { suppressErrorToast: quiet }
+       );
+diff --git a/src/store/guiderStore.js b/src/store/guiderStore.js
+index d615c6e..3eba680 100644
+--- a/src/store/guiderStore.js
++++ b/src/store/guiderStore.js
+@@ -176,7 +176,11 @@ export const useGuiderStore = defineStore('guiderStore', {
+       } catch (error) {
+         console.error('Error fetching the information:', error);
+       }
+-      if (store.guiderInfo?.DeviceId === 'PHD2_Single' && store.isBackendReachable) {
++      if (
++        store.guiderInfo?.Connected &&
++        store.guiderInfo.DeviceId === 'PHD2_Single' &&
++        store.isBackendReachable
++      ) {
+         this.fetchPhd2Infos();
+       }
+     },
+@@ -206,8 +210,8 @@ export const useGuiderStore = defineStore('guiderStore', {
+ 
+         this.phd2Connection = response1.Response?.Connection;
+ 
+-        if (!this.phd2Connection.IsConnected) {
+-          await apiService.connectPHD2();
++        if (!this.phd2Connection?.IsConnected) {
++          await apiService.connectPHD2({ quiet: true });
+           return;
+         }
+         const response2 = await apiService.getPhd2CurrentEquipment();

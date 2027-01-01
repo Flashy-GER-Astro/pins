@@ -1550,7 +1550,8 @@ prepare_touch_n_stars_frontend() {
   if [[ "$PINS_PROFILE" == mele ]]; then
     git -C "$plugin_dir/.." apply --ignore-space-change "$ROOT_DIR/packaging/mele/indi-plugin.patch"
     git -C "$tmp_dir" apply "$ROOT_DIR/packaging/mele/frontend.patch" \
-      "$ROOT_DIR/packaging/mele/astap.patch" "$ROOT_DIR/packaging/mele/indi-frontend.patch"
+      "$ROOT_DIR/packaging/mele/astap.patch" "$ROOT_DIR/packaging/mele/indi-frontend.patch" \
+      "$ROOT_DIR/packaging/mele/guiding.patch"
     cp packaging/mele/meleAdmin.js "$tmp_dir/src/services/"
   fi
 

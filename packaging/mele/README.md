@@ -186,6 +186,28 @@ package from pinned `indi-3rdparty` `v2.1.9`:
   granting `SupplementaryGroups=dialout plugdev` to `pins.service`, and
   third-party license notices in `/usr/share/doc/pins-mele-indi`.
 
+## Guiding and dithering
+
+The setup wizard prefers **Internal Guider**. In the guiding step, connect
+the guide camera in its own equipment slot and enter the guide scope focal
+length. The internal guider uses the mount's pulse guide interface by default.
+The dither step uses both cameras' image scales and the guide camera binning
+to save the offset in guide camera pixels in the active profile. A sequence
+still needs a dither instruction or trigger to apply the offset.
+
+PHD2 is optional. To use it, run a separately installed PHD2 instance with
+**Tools → Enable Server** and select PHD2 under **Equipment → Guider**.
+Enter its host and port in the guider settings (port 4400 for instance 1).
+Configure the camera and mount in PHD2 itself if using the manual camera
+option in Touch-N-Stars. For a graphical Ubuntu installation, the
+[Open PHD Guiding download page](https://openphdguiding.org/downloads/)
+links to the optional Ubuntu packages. On a headless MeLE, PHD2 can run
+on a separate machine with a graphical session. The extended device
+configuration functions in Touch-N-Stars require the PINS PHD2 build.
+
+See the [simulator procedure](fieldtest.md#guiding-and-dithering-with-the-simulator)
+for a hardware-free check of calibration, tracking and dither settling.
+
 ## Checks
 
 ```bash
