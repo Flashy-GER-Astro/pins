@@ -545,12 +545,19 @@ public class CoachClosedLoopTests
     {
         var h = new Harness(SimulatorScenario.GoodMount);
         DateTimeOffset? slewAt = null;
+        DateTimeOffset? detachedFrame = null;
         h.OnEvent = e =>
         {
             if (slewAt is null && e is CoachStatusEvent { Status: { Step: CoachStepNames.Drift, Drift.ElapsedSeconds: > 20 } })
             {
-                slewAt = e.Timestamp;
+                slewAt = h.Clock.UtcNow;
                 h.Sim.Mount.StartSlew(new SkyOffset(3600, 0), TimeSpan.FromSeconds(2));
+            }
+            else if (slewAt is not null && e is FrameReadyEvent && !h.Guider.IsCoachAttached)
+            {
+                // The loop detaches the coach synchronously. Its async cleanup can publish Cancelled
+                // several simulated frames later, depending on when the worker thread runs.
+                detachedFrame ??= e.Timestamp;
             }
         };
         var status = await h.RunFromGuiding(new CoachOptions { Steps = [CoachStepNames.Drift] }, expectGuiding: false);
@@ -559,8 +566,10 @@ public class CoachClosedLoopTests
         status.Phase.Should().Be(CoachPhases.Cancelled);
         status.MessageCode.Should().Be(CoachCodes.Interrupted);
         status.MessageParameters["reason"].Should().Be(CoachInterruptReasons.Slew);
-        var cancelled = h.Events.OfType<CoachStatusEvent>().First(c => c.Status.Phase == CoachPhases.Cancelled).Timestamp;
-        (cancelled - slewAt!.Value).TotalSeconds.Should().BeLessThan(5, "a goto moving more than 5′ interrupts at the next frame after the move");
+        slewAt.Should().NotBeNull();
+        detachedFrame.Should().NotBeNull();
+        (detachedFrame!.Value - slewAt!.Value).TotalSeconds.Should().BeLessThan(5,
+            "a goto moving more than 5′ must detach the coach by the next frame after the move");
         h.Events.OfType<PausedEvent>().Should().ContainSingle(p => p.Reason == "Slewing", "the guider's own auto-pause takes over");
         h.AssertRestoredAndGuiding(expectGuiding: false);
     }
