@@ -8,6 +8,11 @@ LAN mit Internet, Monitor und Tastatur anschließen. Astrozubehör zunächst
 abgezogen lassen. Ein Smartphone oder Notebook im selben Netz bereithalten.
 Alle Tests unten sind auf dem MeLE noch offen.
 
+**Installation aus einem Archiv** ist nach Schritt 2 möglich, wenn ein passendes
+PINS-Archiv für deine Ubuntu-Version vorliegt. Folge der
+[Archiv-Anleitung](distribution/INSTALL_DE.md) und fahre mit Schritt 5 fort.
+Ohne passendes Archiv führen die Schritte 3 und 4 durch den Quellbuild.
+
 ## 1. Ubuntu vorbereiten – an der Konsole des MeLE
 
 Ein normales Benutzerkonto mit sudo-Rechten verwenden, das später auch die
@@ -112,17 +117,20 @@ Speichermangel den Build mit zusätzlichem `BUILD_JOBS=1` vor
 
 ## 5. Dienste, Uhrzeit und Neustart prüfen
 
+Für die Prüfungen in Schritt 5 und 7 zuerst in den entpackten Archivordner wechseln. Beim Quellbuild stattdessen `cd ~/pins-mele-src` ausführen. Nach einem Neustart erneut in diesen Ordner wechseln.
+
 ```bash
 systemctl is-active pins sysupdate-api NetworkManager
 curl -fsS http://127.0.0.1:8000/health
 timedatectl
 ip -br -4 addr
-cd "$HOME/pins-mele-src" && bash packaging/mele/check.sh
+if [[ -f packaging/mele/check.sh ]]; then bash packaging/mele/check.sh; fi
 bash packaging/mele/check-installed.sh
 ```
 
-Dreimal „active“, im JSON „ok“ und erfolgreiche Prüfungen von `check.sh` und
-`check-installed.sh` erwarten. Optional prüft `bash packaging/mele/check-build.sh`
+Dreimal „active“, im JSON „ok“ und eine erfolgreiche Prüfung mit
+`check-installed.sh` erwarten. Nur der Quellbaum enthält zusätzlich
+`check.sh` und `check-build.sh`. Optional prüft `bash packaging/mele/check-build.sh`
 lokal die Build-Helfer (`mele_source_hash` und `sudo`-Refresh-Schleife) ohne
 Netzwerk, Paketinstallation oder `sudo`-Ticket.
 Am Smartphone im LAN etwa `http://192.168.1.50:5000` mit der tatsächlichen
@@ -183,7 +191,8 @@ legt 13 native Kamera-SDKs unter `/usr/lib/pins-indi` ab (`libasi`,
 `libplayerone`, `libsvbony`, `libtoupcam`, `libastroasis`, `libqhy`,
 `libatik`, `libaltaircam`, `libmallincam`, `libnncam`, `libogmacam`,
 `libomegonprocam`, `libsvbonycam`). `pins.service` setzt dazu
-`LD_LIBRARY_PATH=/usr/local/lib:/usr/lib/pins-indi`; `SVBonyPInvoke` lädt
+`LD_LIBRARY_PATH` auf `/usr/local/lib:/usr/lib/pins-indi` beim Quellbuild und
+auf `/opt/pins-native/lib:/usr/lib/pins-indi` beim Archiv. `SVBonyPInvoke` lädt
 `libusb-1.0.so.0` vorab global vor, damit `libSVBCameraSDK.so` seine
 `libusb`-Symbole auflöst. Im Geräteprofil jeweils nur einen Zugriffsweg pro
 Gerät verbinden. Ein vorhandenes SDK garantiert keine Unterstützung jedes
@@ -209,12 +218,11 @@ ist daher ausgelassen. Bei ToupTek mit gemeinsam genutzten Cypress-IDs prüft
 die Regel auch die Hersteller- oder Produktkennung. OEM-Modelle können eine
 eigene Regel benötigen.
 
-Vor dem Anschließen die Treiber, alle 11 nativen SDK-Ladepfade unter dem
+Vor dem Anschließen die Treiber und nativen SDK-Ladepfade unter dem
 `LD_LIBRARY_PATH` von `pins.service`, die udev-Regeln, `fxload` und den
 laufenden Dienst prüfen.
 
 ```bash
-cd "$HOME/pins-mele-src"
 bash packaging/mele/check-drivers.sh
 systemctl show pins -p User -p SupplementaryGroups
 grep '^Groups:' "/proc/$(systemctl show pins -p MainPID --value)/status"

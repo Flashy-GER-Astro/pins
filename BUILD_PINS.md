@@ -11,7 +11,9 @@ This document describes how to build the PINS Debian package manually for Raspbe
 
 ## Ubuntu 24.04 or 26.04 x64 (`amd64`) automated build
 
-Ubuntu 26.04 support is experimental pending a clean installation test. See the [MeLE notes](packaging/mele/README.md) for the OpenCV 4.11 video backend limitation.
+For a prebuilt archive follow the [English](packaging/mele/distribution/INSTALL_EN.md) or [German](packaging/mele/distribution/INSTALL_DE.md) installation guide. Otherwise build from source below. See the [MeLE notes](packaging/mele/README.md) for the OpenCV 4.11 video backend limitation and hardware test status.
+
+The [archive builder](packaging/mele/distribution/bundle.sh) uses the build host's Ubuntu release. Build each archive on its matching clean amd64 system. The [GitHub release workflow](.github/workflows/release-mele-x64.yml) currently runs on Ubuntu 24.04 only. A 24.04 archive cannot be used on 26.04. Each archive contains nine application and INDI packages plus `pins-mele-native`, which provides OpenCV and LibXISF under `/opt/pins-native/lib`. Copying only the nine DEBs from a source build omits these libraries.
 
 The installer reads `/etc/os-release` automatically, including on point releases such as 26.04.1. Build on the target Ubuntu release because the MeLE packages depend on its Python and native libraries. Switching releases invalidates the package cache. Both profiles use the SDK specified in `global.json`, installing it in `~/.dotnet` if needed.
 

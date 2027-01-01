@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run only on a clean, disposable Ubuntu 24.04 runner.
+# Run on a clean, disposable runner matching the target Ubuntu release.
 set -Eeuo pipefail
 export PINS_PROFILE=mele BUILD_JOBS="$(nproc)"
 export OPENCV_INSTALL_PREFIX=/opt/pins-native LIBXISF_INSTALL_PREFIX=/opt/pins-native
@@ -8,15 +8,15 @@ source ./build-and-install-pins-x64.sh
 source packaging/mele/build.sh
 source packaging/mele/drivers.sh
 configure_profile
-[[ "$BUILD_OS" == ubuntu:24.04 ]] || fail "Release requires Noble"
 [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-x64$ ]] || fail "Invalid tag"
 check_required_repo_layout
 build_packages
 
-name="pins-${TAG#v}-ubuntu24.04-amd64"
+name="pins-${TAG#v}-ubuntu${BUILD_OS#ubuntu:}-amd64"
 bundle="$ROOT_DIR/artifacts/$name"
 out="$ROOT_DIR/artifacts/release"
 mkdir -p "$bundle/debs" "$bundle/packaging/mele" "$out"
+printf '%s\n' "$BUILD_OS" > "$bundle/target-os"
 for deb in "${BUILT_DEBS[@]}"; do
   package="$(dpkg-deb -f "$deb" Package)"
   cp "$deb" "$bundle/debs/$package.deb"

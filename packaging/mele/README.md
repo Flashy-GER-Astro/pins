@@ -1,8 +1,16 @@
 # MeLE Quieter 3Q on Ubuntu Server 24.04 or 26.04 amd64
 
-Ubuntu 26.04.1 is experimental. Use standard amd64 on the N5105 and rebuild on the target release. The MeLE source build of OpenCV 4.11 on Ubuntu 26.04 omits the FFmpeg video backend because FFmpeg 8 removed APIs it uses. Plugins that require this backend may be affected. OpenCV videoio and the INDI camera drivers remain enabled.
+Use standard amd64 on the N5105. Ubuntu 24.04.5 and 26.04.1 passed WSL tests for installation, upgrade, restart, removal, reinstallation and simulator capture. Physical USB devices, networking, cooling and cold boot still need verification on the MeLE.
+
+If you have the matching archive, use the [English](distribution/INSTALL_EN.md) or [German](distribution/INSTALL_DE.md) installer guide. The installer checks the Ubuntu release and package checksums before invoking sudo. Use the same login for upgrades. Normal package removal preserves user profiles, images and local configuration.
+
+OpenCV 4.11 on Ubuntu 26.04 omits the FFmpeg video backend because FFmpeg 8 removed APIs it uses. Plugins that require this backend may be affected. OpenCV videoio and the INDI camera drivers remain enabled.
 
 [Step-by-step installation and hardware test guide (English)](fieldtest.md) · [Deutsche Anleitung](Feldtest_DE.md)
+
+If the D20 download is slow, set `export MELE_D20_DEB=/absolute/path/to/d20_star_database.deb` before installation. The installer checks the file against the pinned SHA256 digest.
+
+## Build from source
 
 Run from a dedicated Linux checkout as the intended login user with sudo access.
 The installer replaces its external SDK and plugin checkouts. Core and plugin
@@ -92,7 +100,7 @@ package from pinned `indi-3rdparty` `v2.1.9`:
   `libplayerone`, `libsvbony`, `libtoupcam`, `libastroasis`, `libqhy`,
   `libatik`, `libaltaircam`, `libmallincam`, `libnncam`, `libogmacam`,
   `libomegonprocam`, and `libsvbonycam`. `pins.service` exposes this directory
-  via `LD_LIBRARY_PATH=/usr/local/lib:/usr/lib/pins-indi`, and `SVBonyPInvoke`
+  via `LD_LIBRARY_PATH` after `/usr/local/lib` (source) or `/opt/pins-native/lib` (archive), and `SVBonyPInvoke`
   preloads `libusb-1.0.so.0` into the global linker scope for
   `libSVBCameraSDK.so`.
 - Private `fxload` (built from `libusb` `v1.0.27` with FX3 support) and QHY
@@ -121,7 +129,7 @@ journalctl -u sysupdate-api -u pins -n 100
   dependencies, `libindi1` SONAME symlinks, and the `ldconfig` trigger (run as
   the installation user).
 - `check-drivers.sh`: verifies `pins.service` groups, installed INDI drivers
-  (`ldd -r`), loading of 11 native SDKs with the service `LD_LIBRARY_PATH`
+  (`ldd -r`), loading of native SDKs including the Oasis focuser with the service `LD_LIBRARY_PATH`
   (including the `libusb` preload for `libSVBCameraSDK.so`), udev rules, and
   `fxload`.
 - `check-build.sh`: local regression checks for `mele_source_hash` and the

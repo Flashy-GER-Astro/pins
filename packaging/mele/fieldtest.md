@@ -8,6 +8,10 @@ Ethernet with internet access, a monitor, and a keyboard. Leave astronomy
 accessories unplugged at first. Keep a smartphone or laptop on the same
 network ready. All tests below are still open on the MeLE hardware.
 
+After step 2, if you have a PINS archive for your Ubuntu release, follow the
+[archive installation guide](distribution/INSTALL_EN.md) and continue at step 5.
+Otherwise use steps 3 and 4 to build from source.
+
 ## 1. Prepare Ubuntu – on the MeLE console
 
 Use a regular user account with `sudo` privileges that should also own the
@@ -118,17 +122,20 @@ is confirmed, save the previous log and rerun with `BUILD_JOBS=1`.
 
 ## 5. Verify services, time, installation, and reboot
 
+For the checks in steps 5 and 7, enter the extracted archive directory. For a source build run `cd ~/pins-mele-src` instead. Return to this directory after reboot.
+
 ```bash
 systemctl is-active pins sysupdate-api NetworkManager
 curl -fsS http://127.0.0.1:8000/health
 timedatectl
 ip -br -4 addr
-cd "$HOME/pins-mele-src" && bash packaging/mele/check.sh
+if [[ -f packaging/mele/check.sh ]]; then bash packaging/mele/check.sh; fi
 bash packaging/mele/check-installed.sh
 ```
 
 Expected: three times `active`, `"ok"` in the JSON response, and passing
-checks from both `check.sh` and `check-installed.sh`. Optionally,
+results from `check-installed.sh`. Only the source tree includes `check.sh`
+and `check-build.sh`. Optionally,
 `bash packaging/mele/check-build.sh` runs local regression checks for build
 helpers (`mele_source_hash` and the `sudo` refresh loop) without network,
 package installation, or a `sudo` ticket.
@@ -192,7 +199,8 @@ selected drivers from pinned `indi-3rdparty` `v2.1.9` (`asi`, `playerone`,
 (`libasi`, `libplayerone`, `libsvbony`, `libtoupcam`, `libastroasis`, `libqhy`,
 `libatik`, `libaltaircam`, `libmallincam`, `libnncam`, `libogmacam`,
 `libomegonprocam`, and `libsvbonycam`). The `pins.service` unit exposes this
-directory through `LD_LIBRARY_PATH=/usr/local/lib:/usr/lib/pins-indi`, and
+directory through `LD_LIBRARY_PATH` after `/usr/local/lib` for source builds
+or `/opt/pins-native/lib` for archive installations. The adapter
 `SVBonyPInvoke` preloads `libusb-1.0.so.0` into the global linker scope so
 `libSVBCameraSDK.so` can resolve `libusb` symbols.
 
@@ -221,12 +229,11 @@ automatic firmware rule for `1618:c492` is omitted. For ToupTek devices using
 shared Cypress vendor IDs (`0547` / `04b4`), the udev rule also matches the
 manufacturer or product string; OEM variants may require an additional rule.
 
-Before connecting hardware, verify the installed drivers, all 11 native SDK
+Before connecting hardware, verify the installed drivers, native SDK
 loads under the `pins.service` `LD_LIBRARY_PATH`, udev rules, `fxload`, and
 the running service groups:
 
 ```bash
-cd "$HOME/pins-mele-src"
 bash packaging/mele/check-drivers.sh
 systemctl show pins -p User -p SupplementaryGroups
 grep '^Groups:' "/proc/$(systemctl show pins -p MainPID --value)/status"

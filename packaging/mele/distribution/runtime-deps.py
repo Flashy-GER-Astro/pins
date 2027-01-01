@@ -1,4 +1,4 @@
-"""Identify Noble runtime packages using the libraries selected by the loader."""
+"""Identify Ubuntu runtime packages using the libraries selected by the loader."""
 import os
 from pathlib import Path
 import re
