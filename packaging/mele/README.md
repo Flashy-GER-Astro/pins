@@ -59,11 +59,9 @@ credential and forwards changes over a group-restricted Unix socket. The
 settings helper revalidates each request and serializes changes. Older clients
 can still use the interactive approval commands. Only the MeLE build applies
 `frontend.patch` to the pinned Touch-N-Stars revision before the Vue build.
-The Pi update, firmware and repository operations are unavailable. Install new
-amd64 packages by rerunning the build. Use SSH or the local console for
-`sudo reboot` and `sudo poweroff`. The MeLE installer does not grant passwordless
-sudo to the Touch-N-Stars power buttons. An existing Pi daemon conflicts with
-this package and will not be removed automatically.
+MeLE archive installations use the [GitHub updater](#github-release-updates).
+Source installations can be updated by rerunning the build. An existing Pi
+daemon conflicts with this package and requires separate removal.
 
 ## Regional settings (pins-mele-system 1.0.9 or later)
 
@@ -114,13 +112,34 @@ sudo pins-mele fallback-off
 sudo pins-mele hotspot-off
 ```
 
+## System controls
+
+With `pins-mele-system` 1.0.13 and the matching Touch-N-Stars build:
+
+- Under **PINS → System**, **Sync now** sets the MeLE clock to the browser
+  device's time. Ubuntu keeps its configured time zone and returns to the
+  previous NTP mode. Mount time synchronization has its own profile switch.
+- The expert System tab can add a 2, 4 or 8 GiB MeLE swap file or remove it.
+  The change applies immediately and survives reboot. The System tab shows
+  total active swap, including Ubuntu-managed swap. Resizing needs enough
+  free space to create the new file before removing the old one.
+- **Restart** and **Shut down** use the existing equipment confirmation and
+  the MeLE admin code. The settings service acknowledges the request before
+  systemd performs it. Finish captures and park equipment first. SSH and
+  the local console also support `sudo reboot` and `sudo poweroff`.
+
+The MeLE reports CPU temperature through Linux sensors. Raspberry Pi firmware
+voltage and throttling indicators apply to the Pi hardware.
+
 ## Images
 
-Enable the read-only SMB share with the actual capture directory under your
-home. The command installs Samba if needed, prompts for a Samba password on
-first use and adds a dedicated include to smb.conf. Connect to
+Under **PINS → Pictures/Services**, enable the read-only SMB share with the
+capture directory under your home and enter a Samba password on first use.
+The helper installs Samba if needed and adds a dedicated include to smb.conf.
+Connect to
 `\\<host>\PINS-Images` with the installation username and Samba password.
 Disabling the share leaves other shares, the Samba account and service intact.
+The same share can be managed on the console:
 
 ```bash
 sudo pins-mele samba-on "$HOME/Documents/N.I.N.A"
@@ -264,6 +283,8 @@ journalctl -u sysupdate-api -u pins -n 100
   needed).
 - `check-updates.py`: offline checks for release selection, job admission,
   persistent progress and archive verification.
+- `check-system-actions.py`: offline checks for the MeLE swap file, time,
+  power action allowlist and Samba credential handling.
 
 Test Wi-Fi client association, AP mode, DHCP and CPU temperature on the
 physical machine. With no supported CPU sensor or wireless interface the

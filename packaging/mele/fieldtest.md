@@ -150,16 +150,16 @@ Switch back to **Automatic fallback** over Ethernet. The LAN page must
 remain reachable even with Wi-Fi disconnected. After reboot check `iw reg get`, `timedatectl`, `locale`
 and the local keyboard. The SSH client's keyboard is unaffected.
 
-**Rebooting and shutting down the MeLE** must be performed over SSH or on the
-local console with `sudo reboot` or `sudo poweroff`. The corresponding
-Touch-N-Stars buttons may still be visible, but they issue GET requests and
-cannot answer an interactive `sudo` password prompt on Ubuntu. The MeLE
-profile intentionally does not grant passwordless `sudo` rights for these
-calls. Verify SSH access over the hotspot before relying on it in the field.
+With `pins-mele-system` 1.0.13, sync the clock under **PINS → System** and
+check the time, time zone and NTP status with `timedatectl`. In expert mode
+enable 2 GiB of MeLE swap and verify it with `swapon --show`.
 
-Now run `sudo reboot` with no active capture. SSH will disconnect. After the
-reboot, sign back in and repeat the service checks and browser load without
-starting any service manually. Check the current IP address if needed.
+With no active capture, secure the equipment and use **Restart** in
+Touch-N-Stars with the MeLE admin code. SSH will disconnect. After the reboot,
+repeat the service checks and browser load without starting any service
+manually. Verify that MeLE swap is still active, then disable it. Test
+**Shut down** the same way before field use. The console also supports
+`sudo reboot` and `sudo poweroff`.
 
 ```bash
 systemctl show pins sysupdate-api -p ActiveState -p NRestarts

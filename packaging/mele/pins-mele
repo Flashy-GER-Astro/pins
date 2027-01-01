@@ -84,24 +84,46 @@ fallback() {
 
 samba() {
   local conf=/etc/samba/smb.conf share=/etc/samba/pins-mele.conf account home folder
-  if [[ "$1" == samba-on ]]; then
+  local password=""
+  if [[ "$1" == samba-on || "$1" == samba-browser-on ]]; then
     if [[ -f /etc/pins-mele/target ]]; then
       account="$(head -n1 /etc/pins-mele/target)"
     else
       account="$(cat /etc/pins-mele/account)"
     fi
+    if [[ "$1" == samba-browser-on ]]; then
+      [[ "$account" =~ ^[a-zA-Z_][a-zA-Z0-9._-]*$ && "$(id -u "$account")" -ne 0 ]] ||
+        die "No MeLE installation account"
+      IFS= read -r password
+    fi
     home="$(getent passwd "$account" | cut -d: -f6)"
     [[ -n "$home" && "$home" == /* ]] || die "No home for $account"
-    folder="${2:-$home/Documents/N.I.N.A}"
+    folder="${2:-}"
+    if [[ -z "$folder" && "$1" == samba-browser-on && -f "$share" ]]; then
+      folder="$(sed -n 's/^  path = //p' "$share")"
+    fi
+    folder="${folder:-$home/Documents/N.I.N.A}"
     folder="${folder%/}"
     [[ "$folder" == "$home/"* && "$folder" =~ ^[a-zA-Z0-9._/\ -]+$ && "$(realpath -m "$folder")" == "$folder" ]] ||
       die "Choose an absolute, non-symlink image directory below $home"
     runuser -u "$account" -- mkdir -p "$folder"
     if ! command -v smbd >/dev/null; then
-      apt-get update
-      apt-get install --no-install-recommends samba
+      if [[ "$1" == samba-browser-on ]]; then
+        [[ -n "$password" ]] || die "Set a password for the image share"
+        DEBIAN_FRONTEND=noninteractive apt-get update
+        DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=90 install -y --no-install-recommends samba
+      else
+        apt-get update
+        apt-get install --no-install-recommends samba
+      fi
     fi
-    if ! pdbedit -L -u "$account" >/dev/null 2>&1; then
+    if [[ "$1" == samba-browser-on ]]; then
+      if [[ -n "$password" ]]; then
+        printf '%s\n%s\n' "$password" "$password" | smbpasswd -s -a "$account"
+      else
+        pdbedit -L -u "$account" >/dev/null 2>&1 || die "Set a password for the image share"
+      fi
+    elif ! pdbedit -L -u "$account" >/dev/null 2>&1; then
       smbpasswd -a "$account"
     fi
     testparm -s "$conf" >/dev/null
@@ -124,7 +146,11 @@ EOF
     rm -f "$share"
   fi
   if [[ -d /run/systemd/system ]] && systemctl is-active --quiet smbd; then
-    systemctl reload smbd || echo "Could not reload smbd" >&2
+    if [[ "$1" == samba-browser-* ]]; then
+      systemctl reload smbd
+    else
+      systemctl reload smbd || echo "Could not reload smbd" >&2
+    fi
   fi
 }
 
@@ -153,7 +179,7 @@ main() {
     fallback) fallback ;;
     fallback-off) systemctl disable --now pins-mele-fallback.timer ;;
     hotspot-off) nmcli connection down id PINS-MeLE; rm -f /run/pins-mele-hotspot ;;
-    samba-on|samba-off) samba "$@" ;;
+    samba-on|samba-browser-on|samba-off|samba-browser-off) samba "$@" ;;
     *) die "Use admin-code, wifi-setup, region-setup, wifi SSID [device], hotspot [device], hotspot-off, fallback-on [device], fallback-off, samba-on [directory] or samba-off" ;;
   esac
 }

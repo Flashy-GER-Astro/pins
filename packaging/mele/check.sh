@@ -116,9 +116,13 @@ for error in (TimeoutExpired("systemctl", 4), OSError()):
             raise AssertionError("Expected HTTP 503")
 
 assert [(r.path, r.methods) for r in app.routes if r.methods != {"GET"}] == [
+    ("/system/time", {"POST"}),
+    ("/system/swap", {"PUT"}),
+    ("/system/power", {"POST"}),
     ("/system/localization", {"PUT"}),
     ("/packages/indi3rdparty/install", {"POST"}),
     ("/packages/astap/stardatabases/install", {"POST"}),
+    ("/samba", {"POST"}),
     ("/updates/install", {"POST"}),
     ("/wifi/connect", {"POST"}),
     ("/wifi/hotspot/settings", {"POST"}),
@@ -131,4 +135,5 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/opt/pins-mele python3 packaging/mele/check
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/opt/pins-mele python3 packaging/mele/check-astap.py
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/opt/pins-mele python3 packaging/mele/check-indi.py
 PYTHONDONTWRITEBYTECODE=1 python3 packaging/mele/check-updates.py
+PYTHONDONTWRITEBYTECODE=1 python3 packaging/mele/check-system-actions.py
 echo "MeLE offline checks passed"

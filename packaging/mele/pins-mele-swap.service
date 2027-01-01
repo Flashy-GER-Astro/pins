@@ -1,0 +1,15 @@
+[Unit]
+Description=PINS MeLE managed swap file
+ConditionFileNotEmpty=/var/lib/pins-mele/swapfile
+RequiresMountsFor=/var/lib/pins-mele
+Before=pins.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/swapon /var/lib/pins-mele/swapfile
+ExecStop=/usr/sbin/swapoff /var/lib/pins-mele/swapfile
+TimeoutStopSec=180
+
+[Install]
+WantedBy=multi-user.target

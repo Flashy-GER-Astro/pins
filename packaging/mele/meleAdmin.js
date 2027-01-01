@@ -3,6 +3,10 @@ const routes = new Set([
   'POST /packages/indi3rdparty/install',
   'POST /packages/astap/stardatabases/install',
   'POST /updates/install',
+  'POST /samba',
+  'POST /system/time',
+  'POST /system/power',
+  'PUT /system/swap',
   'PUT /system/localization',
   'POST /wifi/connect',
   'POST /wifi/hotspot/settings',
@@ -54,6 +58,9 @@ export async function authorize(config) {
     expiry = setTimeout(() => { session = undefined; }, 900000);
   }
   config.headers['X-Pins-Admin'] = session.code;
+  if (url.pathname === '/system/time') {
+    config.data = { timestamp: Math.floor(Date.now() / 1000) };
+  }
 }
 
 export function redact(config, status) {

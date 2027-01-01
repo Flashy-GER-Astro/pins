@@ -1,4 +1,4 @@
-"""Touch-N-Stars status and locally approved regional and network settings for Ubuntu amd64."""
+"""Touch-N-Stars status and administrator-approved settings for Ubuntu amd64."""
 import hmac
 import json
 import os
@@ -20,6 +20,7 @@ from app.auth import verify_token
 import astap
 import indi
 import region
+import system_actions
 import updates
 import wifi
 
@@ -31,7 +32,6 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "P
 app.get("/health")(upstream.health)
 auth = [Depends(verify_token)]
 for path, handler in {
-    "/system/time": upstream.get_system_time,
     "/wifi/adapters": upstream.list_wifi_adapters,
 }.items():
     app.get(path, dependencies=auth)(handler)
@@ -68,13 +68,81 @@ def admin_socket(x_pins_admin: str | None = Header(default=None)):
 AdminSocket = Annotated[str | None, Depends(admin_socket)]
 
 
-def await_approval(conn, job):
+def await_approval(conn, job, timeout=230):
     with conn:
         try:
-            conn.settimeout(230)
+            conn.settimeout(timeout)
             job.update(json.loads(conn.makefile("rb").readline(4096)))
         except (OSError, ValueError):
             job.update(status="failed", error="Confirmation interrupted. Reload settings.")
+
+
+def admin_operation(payload, admin, tasks=None):
+    if not admin:
+        raise HTTPException(403, "MeLE admin code required")
+    conn = socket.socket(socket.AF_UNIX)
+    try:
+        conn.settimeout(5)
+        conn.connect(admin)
+        request = json.dumps(payload, ensure_ascii=False).encode() + b"\n"
+        if len(request) > 4096:
+            raise HTTPException(400, "Settings request is too large")
+        conn.sendall(request)
+    except OSError as exc:
+        conn.close()
+        raise HTTPException(503, "MeLE settings service unavailable") from exc
+    except HTTPException:
+        conn.close()
+        raise
+    job = dict(jobId=uuid4().hex, status="running")
+    if tasks is not None:
+        jobs.append(job)
+        tasks.add_task(await_approval, conn, job, 1800)
+        return job.copy()
+    await_approval(conn, job, 110)
+    if job["status"] != "success":
+        raise HTTPException(409, job.get("error", "Ubuntu could not apply the settings"))
+    return job
+
+
+@app.get("/system/time", dependencies=auth)
+async def system_time():
+    current = await upstream.get_system_time()
+    return dict(current.model_dump(), platform="mele", bootId=read(system_actions.BOOT_ID))
+
+
+@app.post("/system/time", dependencies=auth)
+def set_clock(request: dict, admin: AdminSocket = None):
+    if request.keys() != {"timestamp"}:
+        raise HTTPException(400, "Expected a Unix timestamp")
+    return admin_operation({"clockTimestamp": request["timestamp"]}, admin)
+
+
+@app.get("/system/swap", dependencies=auth)
+def system_swap():
+    try:
+        return system_actions.swap_status()
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        raise HTTPException(503, "Swap status unavailable") from exc
+
+
+@app.put("/system/swap", dependencies=auth, status_code=202)
+def set_swap(request: dict, tasks: BackgroundTasks, admin: AdminSocket = None):
+    if request.keys() != {"sizeGb"}:
+        raise HTTPException(400, "Expected a MeLE swap size")
+    return admin_operation({"swapSizeGb": request["sizeGb"]}, admin, tasks)
+
+
+@app.get("/system/power-status", dependencies=auth)
+def power_status():
+    return dict(supported=False)
+
+
+@app.post("/system/power", dependencies=auth, status_code=202)
+def system_power(request: dict, admin: AdminSocket = None):
+    if request.keys() != {"action"}:
+        raise HTTPException(400, "Expected a power action")
+    return admin_operation({"powerAction": request["action"]}, admin)
 
 
 @app.put("/system/localization", dependencies=auth)
@@ -284,6 +352,11 @@ def samba():
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise HTTPException(503, "Samba status unavailable") from exc
     return upstream.SambaStatus(enabled=enabled)
+
+
+@app.post("/samba", dependencies=auth, status_code=202)
+def set_samba(request: dict, tasks: BackgroundTasks, admin: AdminSocket = None):
+    return admin_operation({"samba": request}, admin, tasks)
 
 
 @app.get("/updates/check", dependencies=auth)

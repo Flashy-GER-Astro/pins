@@ -10,6 +10,7 @@ if __name__ == "__main__":
 import astap
 import indi
 import region
+import system_actions
 import updates
 import wifi
 
@@ -22,7 +23,20 @@ def dispatch(payload):
     if payload.keys() == {"indiPackage"}:
         return indi.install(payload["indiPackage"])
     if payload.keys() == {"updateTag", "channel"}:
+        if system_actions.power_pending():
+            raise ValueError("A power action is already scheduled")
         return {"job": updates.public_job(updates.queue(payload["updateTag"], payload["channel"]))}
+    if payload.keys() == {"clockTimestamp"}:
+        return system_actions.synchronize_clock(payload["clockTimestamp"])
+    if payload.keys() == {"swapSizeGb"}:
+        return system_actions.configure_swap(payload["swapSizeGb"])
+    if payload.keys() == {"samba"}:
+        return system_actions.configure_samba(payload["samba"])
+    if payload.keys() == {"powerAction"}:
+        job = updates.latest_job()
+        if job and job["status"] == "running":
+            raise ValueError("Wait for the PINS update to finish before changing the power state")
+        return system_actions.schedule_power(payload["powerAction"])
     if "operation" in payload:
         return wifi.apply(wifi.validate(payload))
     changes = region.validate(payload)

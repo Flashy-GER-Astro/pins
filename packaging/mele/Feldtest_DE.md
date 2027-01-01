@@ -144,16 +144,16 @@ Die LAN-Seite muss erreichbar bleiben, auch wenn WLAN getrennt ist.
 Nach dem Neustart `iw reg get`, `timedatectl`, `locale` und die lokale
 Tastatur prüfen. Die Tastatur des SSH-Clients bleibt unverändert.
 
-**Neustart und Herunterfahren auf dem MeLE** erfolgen per SSH oder an der
-lokalen Konsole mit `sudo reboot` bzw. `sudo poweroff`. Die entsprechenden
-Touch-N-Stars-Schaltflächen können sichtbar sein. Sie verwenden GET-Aufrufe
-und können unter Ubuntu keine sudo-Passwortabfrage beantworten. Für diese
-Aufrufe erteilt das MeLE-Profil bewusst keine passwortlosen Rechte. Im Feld
-vorher den SSH-Zugang über den Hotspot prüfen.
+Ab `pins-mele-system` 1.0.13 unter **PINS → System** den manuellen Zeitabgleich
+freigeben und danach Uhrzeit, Zeitzone und NTP-Status mit `timedatectl` prüfen.
+Im Expertenmodus 2 GiB MeLE-Swap aktivieren und mit `swapon --show` kontrollieren.
 
-Jetzt ohne laufende Aufnahme `sudo reboot` ausführen. Die SSH-Verbindung
-endet. Nach dem Start erneut anmelden, Dienstprüfung und Browseraufruf ohne
-manuellen Dienststart wiederholen. Bei Problemen die aktuelle IP prüfen.
+Ohne laufende Aufnahme die Ausrüstung sichern, in Touch-N-Stars **Neustart**
+wählen und mit dem MeLE-Admin-Code freigeben. Die SSH-Verbindung endet.
+Nach dem Start Dienstprüfung und Browseraufruf ohne manuellen Dienststart
+wiederholen. Prüfen, ob der MeLE-Swap weiterhin aktiv ist, und ihn wieder
+deaktivieren. Vor dem Feldeinsatz **Herunterfahren** auf dieselbe Weise
+testen. An der Konsole stehen weiterhin `sudo reboot` und `sudo poweroff` bereit.
 
 ```bash
 systemctl show pins sysupdate-api -p ActiveState -p NRestarts

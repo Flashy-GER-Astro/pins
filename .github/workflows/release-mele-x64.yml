@@ -70,6 +70,7 @@ jobs:
           done
           bash packaging/mele/check-build.sh
           PYTHONDONTWRITEBYTECODE=1 python3 packaging/mele/check-updates.py
+          PYTHONDONTWRITEBYTECODE=1 python3 packaging/mele/check-system-actions.py
       - name: Build and package
         working-directory: source
         run: |

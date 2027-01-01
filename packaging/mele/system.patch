@@ -1,0 +1,533 @@
+diff --git a/src/App.vue b/src/App.vue
+index b65d425..60b968a 100644
+--- a/src/App.vue
++++ b/src/App.vue
+@@ -394,6 +394,7 @@ import { useSequenceV2Store } from '@/store/sequenceV2Store';
+ import { useToastStore } from '@/store/toastStore';
+ import { PINS_PORT, DEFAULT_PINS_DAEMON_API_TOKEN as PINS_TOKEN } from '@/services/pinsConfig';
+ import { checkPinsPower } from '@/services/pinsPower';
++import apiPinsService from '@/services/apiPinsService';
+ import { createUnderVoltageNotifier } from '@/plugins/systemmetrics/services/underVoltageNotifier';
+ import { usePluginStore } from '@/store/pluginStore';
+ import { useMeridianFlipTestStore } from '@/store/meridianFlipTestStore';
+@@ -463,14 +464,13 @@ watch(
+ );
+ 
+ const showTimeWarningModal = ref(false);
++const timeWarningMele = ref(false);
+ let appStateListenerHandle = null;
+ const timeWarningClientTime = ref('');
+ const timeWarningDeviceTime = ref('');
+ 
+ async function checkPinsTimeMismatch() {
+   if (pinsStore.suppressTimeWarning) return;
+-  // With automatic sync the store's poll sets the time itself (store.syncSystemTime).
+-  if (pinsStore.timeSyncEnabled) return;
+   const ip = settingsStore.connection.ip || window.location.hostname;
+   if (!ip) return;
+   try {
+@@ -479,6 +479,8 @@ async function checkPinsTimeMismatch() {
+       headers: { Authorization: `Bearer ${PINS_TOKEN}` },
+       timeout: 5000,
+     });
++    timeWarningMele.value = response.data?.platform === 'mele';
++    if (!timeWarningMele.value && pinsStore.timeSyncEnabled) return;
+     const deviceTimestamp = parsePinsTimeToSeconds(response.data);
+     if (deviceTimestamp !== null) {
+       const clientTimestamp = Date.now() / 1000;
+@@ -498,6 +500,10 @@ async function syncPinsTimeToClient() {
+   const ip = settingsStore.connection.ip || window.location.hostname;
+   if (!ip) return;
+   try {
++    if (timeWarningMele.value) {
++      await apiPinsService.setMeleClock();
++      return;
++    }
+     const directAxios = axios.create({ headers: {} });
+     const payload = getDeviceDateTimePayload();
+     await directAxios.post(`http://${ip}:${PINS_PORT}/system/time`, payload, {
+@@ -508,7 +514,12 @@ async function syncPinsTimeToClient() {
+       timeout: 5000,
+     });
+   } catch (e) {
+-    console.warn('[TimeWarning] Could not set PINS time:', e.message);
++    if (e.code === 'ERR_CANCELED') return;
++    toastStore.showToast({
++      type: 'error',
++      title: t('components.settings.timeSync.title'),
++      message: e.message,
++    });
+   }
+ }
+ 
+@@ -526,7 +537,7 @@ watch(
+ watch(
+   () => [store.isPINS, store.profileInfo],
+   ([isPINS, profile]) => {
+-    if (!isPINS || !profile?.Id || profileHasEquipment(profile)) return;
++    if (!isPINS || timeWarningMele.value || !profile?.Id || profileHasEquipment(profile)) return;
+     if (pinsStore.enableTimeSyncForNewProfile()) showTimeWarningModal.value = false;
+   }
+ );
+diff --git a/src/components/pins/system/PinsSwapSettings.vue b/src/components/pins/system/PinsSwapSettings.vue
+index 20ec29c..1a50b4a 100644
+--- a/src/components/pins/system/PinsSwapSettings.vue
++++ b/src/components/pins/system/PinsSwapSettings.vue
+@@ -1,7 +1,17 @@
+ <template>
+   <section v-if="store.isPINS" class="tns-card flex flex-col gap-3" :aria-busy="loading || saving">
+-    <h3 class="tns-section-title">{{ t('components.settings.swap.title') }}</h3>
+-    <p class="text-sm text-content-muted">{{ t('components.settings.swap.description') }}</p>
++    <h3 class="tns-section-title">
++      {{ meleSwap ? 'MeLE Swap' : t('components.settings.swap.title') }}
++    </h3>
++    <p class="text-sm text-content-muted">
++      {{
++        meleSwap
++          ? de
++            ? 'Zusätzliche Swap-Datei. Änderungen wirken sofort.'
++            : 'Additional swap file. Changes apply immediately.'
++          : t('components.settings.swap.description')
++      }}
++    </p>
+     <p v-if="loading" class="text-sm text-content-muted">
+       {{ t('components.settings.swap.loading') }}
+     </p>
+@@ -14,14 +24,20 @@
+           t('components.settings.swap.size')
+         }}</span>
+         <select v-model.number="selected" class="tns-select" :disabled="saving">
+-          <option disabled :value="0">{{ t('components.settings.swap.choose') }}</option>
+-          <option v-for="size in [2, 4, 8]" :key="size" :value="size">
++          <option disabled :value="null">{{ t('components.settings.swap.choose') }}</option>
++          <option v-for="size in options" :key="size" :value="size">
+             {{
+-              size === 2
+-                ? t('components.settings.swap.defaultSize')
+-                : size === 8
+-                  ? t('components.settings.swap.recommendedSize')
+-                  : `${size} GB`
++              meleSwap
++                ? size === 0
++                  ? de
++                    ? 'Aus'
++                    : 'Off'
++                  : size + ' GiB'
++                : size === 2
++                  ? t('components.settings.swap.defaultSize')
++                  : size === 8
++                    ? t('components.settings.swap.recommendedSize')
++                    : `${size} GB`
+             }}
+           </option>
+         </select>
+@@ -73,7 +89,8 @@ import {
+   pollJobUntilFinished,
+ } from '@/components/pins/composables/pinsJobPolling';
+ 
+-const { t } = useI18n();
++const { t, locale } = useI18n();
++const de = computed(() => locale.value.startsWith('de'));
+ const store = apiStore();
+ const status = ref(null);
+ const selected = ref(2);
+@@ -81,11 +98,14 @@ const loading = ref(false);
+ const saving = ref(false);
+ const saved = ref(false);
+ const errorMessage = ref('');
++const meleSwap = computed(() => status.value?.backend === 'systemd');
++const options = computed(() => status.value?.optionsGb || [2, 4, 8]);
+ const dirty = computed(
+   () =>
+     status.value?.supported &&
+-    [2, 4, 8].includes(selected.value) &&
++    options.value.includes(selected.value) &&
+     (selected.value * 1024 !== status.value.configuredSizeMb ||
++      (meleSwap.value && selected.value === 0 && status.value.activeFileSizeMb > 0) ||
+       (status.value.backend === 'rpi-swap' && status.value.mechanism !== 'swapfile'))
+ );
+ 
+@@ -103,7 +123,7 @@ async function load() {
+       throw new Error(t('components.settings.swap.unavailable'));
+     }
+     const size = status.value.configuredSizeMb / 1024;
+-    selected.value = [2, 4, 8].includes(size) ? size : 0;
++    selected.value = options.value.includes(size) ? size : null;
+     return true;
+   } catch (error) {
+     status.value = null;
+@@ -126,11 +146,16 @@ async function save() {
+     const response = await apiPinsService.updatePinsSystemSwap(selected.value);
+     const jobId = parseJobIdFromResponse(response);
+     if (!jobId) throw new Error(t('components.settings.swap.missingJob'));
+-    const job = await pollJobUntilFinished(jobId);
+-    if (!job.success) throw new Error(job.result?.errorMessage || job.result?.status || 'failed');
++    const job = await pollJobUntilFinished(jobId, { maxAttempts: meleSwap.value ? 900 : 120 });
++    if (!job.success)
++      throw new Error(
++        job.result?.error || job.result?.errorMessage || job.result?.status || 'failed'
++      );
+     saved.value = await load();
+   } catch (error) {
+-    errorMessage.value = t('components.settings.swap.saveError', { message: messageFrom(error) });
++    if (error.code !== 'ERR_CANCELED') {
++      errorMessage.value = t('components.settings.swap.saveError', { message: messageFrom(error) });
++    }
+   } finally {
+     saving.value = false;
+   }
+diff --git a/src/components/pins/system/TimeSyncSettings.vue b/src/components/pins/system/TimeSyncSettings.vue
+index c59e1e0..381d2b0 100644
+--- a/src/components/pins/system/TimeSyncSettings.vue
++++ b/src/components/pins/system/TimeSyncSettings.vue
+@@ -50,7 +50,10 @@
+       </div>
+       <ToggleButton :statusValue="timeInfo.timeSyncEnabled" @update:statusValue="toggleTimeSync" />
+     </div>
+-    <div class="flex items-center justify-between">
++    <div
++      v-if="pinsDeviceTime && pinsDeviceTime.platform !== 'mele'"
++      class="flex items-center justify-between"
++    >
+       <p class="text-content text-sm mr-4">{{ $t('plugins.pins.autoSync') }}</p>
+       <ToggleButton
+         :statusValue="pinsStore.timeSyncEnabled"
+@@ -90,6 +93,7 @@ import ToggleButton from '@/components/helpers/toggleButton.vue';
+ import InfoModal from '@/components/helpers/infoModal.vue';
+ import Spinner from '@/components/helpers/Spinner.vue';
+ import apiService from '@/services/apiService';
++import apiPinsService from '@/services/apiPinsService';
+ import axios from 'axios';
+ import { getDeviceDateTimePayload, parsePinsTimeToSeconds } from '@/utils/pinsTimeUtils';
+ import { PINS_PORT, DEFAULT_PINS_DAEMON_API_TOKEN as PINS_TOKEN } from '@/services/pinsConfig';
+@@ -132,7 +136,10 @@ async function fetchPinsDeviceTime() {
+ async function syncPinsSystemTime(remoteTime, force = false) {
+   const ip = getPinsIp();
+   if (!ip || !remoteTime) return;
+-
++  if (remoteTime.platform === 'mele') {
++    if (force) await apiPinsService.setMeleClock();
++    return;
++  }
+   const remoteTimeSeconds = parsePinsTimeToSeconds(remoteTime);
+   const localTimeSeconds = Date.now() / 1000;
+   if (remoteTimeSeconds !== null) {
+@@ -207,7 +214,11 @@ const manualPinsTimeSync = async () => {
+     pinsDeviceTime.value = remoteTime;
+     await syncPinsSystemTime(remoteTime, true);
+ 
+-    if (timeInfo.value.timeSyncEnabled && store.mountInfo.Connected) {
++    if (
++      remoteTime?.platform !== 'mele' &&
++      timeInfo.value.timeSyncEnabled &&
++      store.mountInfo.Connected
++    ) {
+       const guiderStore = useGuiderStore();
+       const isPhd2 = store.guiderInfo?.DeviceId === 'PHD2_Single';
+       const isPhd2EquipmentConnected = isPhd2 && guiderStore.phd2IsConnected;
+diff --git a/src/components/setupWizard/WizardDoneSummary.vue b/src/components/setupWizard/WizardDoneSummary.vue
+index 089707d..b1e6016 100644
+--- a/src/components/setupWizard/WizardDoneSummary.vue
++++ b/src/components/setupWizard/WizardDoneSummary.vue
+@@ -19,7 +19,13 @@
+             {{ t(`components.setupWizard.steps.${item.id}`) }}
+           </span>
+           <span class="block text-xs" :class="statusClass(item.status)">
+-            {{ t(`components.setupWizard.done.status.${item.status}.${item.id}`) }}
++            {{
++              item.unknown
++                ? locale.startsWith('de')
++                  ? 'Katalogstatus unbekannt'
++                  : 'Catalog status unknown'
++                : t(`components.setupWizard.done.status.${item.status}.${item.id}`)
++            }}
+           </span>
+         </span>
+         <ChevronRightIcon class="w-4 h-4 shrink-0 text-content-faint" />
+@@ -43,17 +49,21 @@ import { wizardSummary } from '@/utils/setupWizardSummary';
+ 
+ defineEmits(['go']);
+ 
+-const { t } = useI18n();
++const { t, locale } = useI18n();
+ const store = apiStore();
+ const astap = useAstapDatabases();
+ 
+-const items = computed(() =>
+-  wizardSummary({
++const items = computed(() => {
++  const summary = wizardSummary({
+     profileInfo: store.profileInfo,
+     isPINS: store.isPINS,
+     databaseInstalled: astap.usesAstap.value ? astap.hasInstalled.value : null,
+-  })
+-);
++  });
++  if (astap.usesAstap.value && astap.hasInstalled.value === null) {
++    summary.push({ id: 'starDatabase', stepId: 'starDatabase', status: 'warn', unknown: true });
++  }
++  return summary;
++});
+ 
+ function statusClass(status) {
+   if (status === 'ok') return 'text-status-ok';
+diff --git a/src/components/setupWizard/steps/WizardLocationStep.vue b/src/components/setupWizard/steps/WizardLocationStep.vue
+index f7df5d0..f066a88 100644
+--- a/src/components/setupWizard/steps/WizardLocationStep.vue
++++ b/src/components/setupWizard/steps/WizardLocationStep.vue
+@@ -102,7 +102,7 @@
+ 
+     <button
+       class="tns-btn-secondary"
+-      :disabled="isSaving || gpsLoading"
++      :disabled="isSaving || gpsLoading || !browserLocationAvailable"
+       @click="useCurrentLocation"
+     >
+       <Spinner v-if="gpsLoading" size="sm" />
+@@ -113,7 +113,14 @@
+           : t('components.setupWizard.location.useCurrentLocation')
+       }}
+     </button>
+-    <p v-if="gpsError" class="text-sm text-status-danger break-words">{{ gpsError }}</p>
++    <p v-if="!browserLocationAvailable" class="text-sm text-content-muted">
++      {{
++        locale.startsWith('de')
++          ? 'Bei dieser Verbindung ist die Standortfreigabe im Browser nicht verfügbar. Koordinaten manuell eingeben.'
++          : 'Browser location is unavailable on this connection. Enter the coordinates manually.'
++      }}
++    </p>
++    <p v-else-if="gpsError" class="text-sm text-status-danger break-words">{{ gpsError }}</p>
+ 
+     <!-- Sync direction -->
+     <template v-if="store.isPINS">
+@@ -191,7 +198,8 @@ import {
+   syncDirectionForSelect,
+ } from '@/utils/location';
+ 
+-const { t } = useI18n();
++const { t, locale } = useI18n();
++const browserLocationAvailable = window.isSecureContext && Boolean(navigator.geolocation);
+ const store = apiStore();
+ const toastStore = useToastStore();
+ const locationStore = useLocationStore();
+diff --git a/src/components/system/SystemPowerModal.vue b/src/components/system/SystemPowerModal.vue
+index 43aca29..666759d 100644
+--- a/src/components/system/SystemPowerModal.vue
++++ b/src/components/system/SystemPowerModal.vue
+@@ -52,7 +52,7 @@
+         </p>
+ 
+         <p v-if="shutdownError" class="text-sm text-status-danger wrap-break-word">
+-          {{ $t('components.settings.system.shutdownFailed', { reason: shutdownError }) }}
++          {{ shutdownError }}
+         </p>
+ 
+         <!-- What the shutdown would leave as it is -->
+@@ -83,7 +83,7 @@
+           <button @click="cancel" class="tns-btn-secondary w-auto!">
+             {{ $t('common.cancel') }}
+           </button>
+-          <button @click="execute" class="tns-btn-danger w-auto!">
++          <button @click="execute" :disabled="requestPending" class="tns-btn-danger w-auto!">
+             {{ confirmLabel }}
+           </button>
+         </div>
+@@ -149,6 +149,7 @@ import { useI18n } from 'vue-i18n';
+ import { ArrowPathIcon, MoonIcon, PowerIcon } from '@heroicons/vue/24/outline';
+ import Modal from '@/components/helpers/Modal.vue';
+ import apiService from '@/services/apiService';
++import apiPinsService from '@/services/apiPinsService';
+ import { apiStore } from '@/store/store';
+ import { useSequenceStore } from '@/store/sequenceStore';
+ import { useSecureObservatoryStore } from '@/store/secureObservatoryStore';
+@@ -181,6 +182,7 @@ const isPins = store.isPINS;
+ // The box has answered that it goes down. Only then may the user be told to cut the power.
+ const shutdownConfirmed = ref(false);
+ const shutdownError = ref('');
++const requestPending = ref(false);
+ const coffeeLine = ref('');
+ 
+ function nextCoffeeLine() {
+@@ -242,6 +244,7 @@ const step = ref(props.initialAction ? 'confirm' : 'choose');
+ 
+ const RESTART_RELOAD_DELAY_MS = 10000;
+ let reloadTimer = null;
++let disposed = false;
+ 
+ const title = computed(() => {
+   if (step.value === 'restarting') return t('components.settings.system.restartInfoTitle');
+@@ -266,7 +269,44 @@ function cancel() {
+   step.value = 'choose';
+ }
+ 
++async function waitForMeleRestart(bootId, epoch) {
++  const current = await apiPinsService.fetchSystemTime();
++  if (disposed || epoch !== store.connectionEpoch) return;
++  if (current?.bootId && current.bootId !== bootId && store.isBackendReachable) {
++    location.reload();
++    return;
++  }
++  reloadTimer = setTimeout(() => waitForMeleRestart(bootId, epoch), 5000);
++}
++
+ async function execute() {
++  if (requestPending.value) return;
++  if (store.isPINS) {
++    requestPending.value = true;
++    shutdownError.value = '';
++    try {
++      const current = await apiPinsService.fetchSystemTime();
++      if (!current) throw new Error(t('components.settings.timeSync.notSupported'));
++      if (current.platform === 'mele') {
++        await apiPinsService.requestMelePower(action.value);
++        if (action.value === 'restart') {
++          step.value = 'restarting';
++          const epoch = store.connectionEpoch;
++          reloadTimer = setTimeout(() => waitForMeleRestart(current.bootId, epoch), 5000);
++        } else {
++          shutdownConfirmed.value = true;
++          coffeeLine.value = nextCoffeeLine();
++          step.value = 'shutdown';
++        }
++        return;
++      }
++    } catch (error) {
++      if (error.code !== 'ERR_CANCELED') shutdownError.value = error.message;
++      return;
++    } finally {
++      requestPending.value = false;
++    }
++  }
+   if (action.value === 'restart') {
+     apiService.restart();
+     console.log('[SystemPowerModal] System restarting...');
+@@ -289,5 +329,8 @@ async function execute() {
+   }
+ }
+ 
+-onBeforeUnmount(() => clearTimeout(reloadTimer));
++onBeforeUnmount(() => {
++  disposed = true;
++  clearTimeout(reloadTimer);
++});
+ </script>
+diff --git a/src/services/apiPinsService.js b/src/services/apiPinsService.js
+index 4af2ed4..292b98b 100644
+--- a/src/services/apiPinsService.js
++++ b/src/services/apiPinsService.js
+@@ -96,6 +96,38 @@ export default {
+     }
+   },
+ 
++  setMeleClock() {
++    const { PINSDAEMON_URL } = getUrls();
++    return this._pinsDaemonPostRequest(
++      '/system/time',
++      { timestamp: Math.floor(Date.now() / 1000) },
++      {
++        baseUrl: PINSDAEMON_URL,
++        timeout: 110000,
++      }
++    );
++  },
++
++  requestMelePower(action) {
++    const { PINSDAEMON_URL } = getUrls();
++    return this._pinsDaemonPostRequest(
++      '/system/power',
++      { action },
++      {
++        baseUrl: PINSDAEMON_URL,
++        timeout: 20000,
++      }
++    );
++  },
++
++  configureMeleSamba(settings) {
++    const { PINSDAEMON_URL } = getUrls();
++    return this._pinsDaemonPostRequest('/samba', settings, {
++      baseUrl: PINSDAEMON_URL,
++      timeout: 15000,
++    });
++  },
++
+   async fetchSystemTemperature() {
+     const { PINS_SYSTEM_URL } = getUrls();
+     try {
+@@ -121,7 +153,7 @@ export default {
+         headers: getPinsDaemonAuthHeaders(),
+         timeout: 5000,
+       });
+-      return response.data;
++      return response.data?.supported === false ? null : response.data;
+     } catch (error) {
+       console.error('Failed to fetch system power status:', error);
+       return null;
+diff --git a/src/store/store.js b/src/store/store.js
+index 3024f23..345ac06 100644
+--- a/src/store/store.js
++++ b/src/store/store.js
+@@ -1372,6 +1372,10 @@ export const apiStore = defineStore('store', {
+         const synced = await attempt;
+         // A reset while the attempt ran (resume, reconnect) wins over its outcome.
+         if (generation !== timeSyncGeneration) return;
++        if (synced === null) {
++          this.timeSyncRetryAt = Number.POSITIVE_INFINITY;
++          return;
++        }
+         // Marked as synced only when the Pi's clock is known to be right; a failure
+         // stays unsynced, so a later poll cycle tries again.
+         this.isTimeSynced = synced;
+@@ -1393,6 +1397,7 @@ export const apiStore = defineStore('store', {
+     async runSystemTimeSync() {
+       const serverTime = await apiPinsService.fetchSystemTime();
+       if (!serverTime) return false;
++      if (serverTime.platform === 'mele') return null;
+ 
+       const clientTime = new Date();
+       const clientTimestamp = clientTime.getTime() / 1000; // Seconds
+diff --git a/src/views/PinsPage.vue b/src/views/PinsPage.vue
+index ed63b74..4a102a9 100644
+--- a/src/views/PinsPage.vue
++++ b/src/views/PinsPage.vue
+@@ -25,7 +25,12 @@
+         -->
+         <div v-show="store.isPINS" class="flex flex-col space-y-6 animate-fade-in-up">
+           <PinsNetworkTab v-show="activeTab === 'network'" :simple="simple" />
+-          <PinsServicesTab v-show="activeTab === 'services'" :simple="simple" />
++          <MeleSamba v-if="meleHost" v-show="activeTab === 'services'" />
++          <PinsServicesTab
++            v-else-if="meleHost === false"
++            v-show="activeTab === 'services'"
++            :simple="simple"
++          />
+           <PinsSystemTab v-show="activeTab === 'system'" :simple="simple" />
+           <PinsIndiTab v-show="activeTab === 'indi'" />
+           <MeleUpdates v-if="activeTab === 'upgrade'" />
+@@ -68,6 +73,8 @@ import ExpertToggle from '@/components/simpleMode/ExpertToggle.vue';
+ import { useSimpleMode } from '@/composables/useSimpleMode';
+ import PinsNetworkTab from '@/components/pins/tabs/PinsNetworkTab.vue';
+ import PinsServicesTab from '@/components/pins/tabs/PinsServicesTab.vue';
++import MeleSamba from '@/components/pins/MeleSamba.vue';
++import apiPinsService from '@/services/apiPinsService';
+ import PinsSystemTab from '@/components/pins/tabs/PinsSystemTab.vue';
+ import PinsIndiTab from '@/components/pins/tabs/PinsIndiTab.vue';
+ import MeleUpdates from '@/components/pins/MeleUpdates.vue';
+@@ -75,6 +82,17 @@ import MeleUpdates from '@/components/pins/MeleUpdates.vue';
+ const { t } = useI18n();
+ const settingsStore = useSettingsStore();
+ const store = apiStore();
++const meleHost = ref(null);
++watch(
++  () => [store.isPINS, store.connectionEpoch],
++  async ([isPins, epoch]) => {
++    meleHost.value = null;
++    if (!isPins) return;
++    const current = await apiPinsService.fetchSystemTime();
++    if (epoch === store.connectionEpoch) meleHost.value = current?.platform === 'mele';
++  },
++  { immediate: true }
++);
+ 
+ const { active: simpleModeActive } = useSimpleMode();
+ // The simple mode shows what a night needs; everything else waits behind one tap.

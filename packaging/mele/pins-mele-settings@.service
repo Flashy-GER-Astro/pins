@@ -8,5 +8,5 @@ StandardOutput=socket
 StandardError=journal
 RuntimeMaxSec=2400
 PrivateTmp=yes
-ProtectHome=yes
+# The Samba helper validates the share and creates it as the installation user.
 NoNewPrivileges=yes
