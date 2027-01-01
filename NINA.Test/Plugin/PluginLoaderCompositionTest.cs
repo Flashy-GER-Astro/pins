@@ -216,7 +216,14 @@ namespace NINA.Test.Plugin {
                 failedPlugin.Key.Name.Should().Be("NINA.Test");
                 failedPlugin.Key.Identifier.Should().Be("102e88d0-82e9-4da5-919a-94fc68e32f3e");
                 failedPlugin.Key.Author.Should().Be("NINA.Test");
-                failedPlugin.Key.Version.ToString().Should().Be(FileVersionInfo.GetVersionInfo(pluginPath).FileVersion);
+
+                // Linux reads the corrupted attribute itself. Windows can still read the PE version resource.
+                string? fileVersion = FileVersionInfo.GetVersionInfo(pluginPath).FileVersion;
+                string expectedVersion = fileVersion == invalidVersion
+                    ? "0.0.0.0"
+                    : FileVersionInfo.GetVersionInfo(typeof(PluginLoaderCompositionTest).Assembly.Location).FileVersion!;
+                failedPlugin.Key.Version.ToString().Should().Be(expectedVersion);
+
                 LogEvent errorEvent = sink.Events.Should().ContainSingle(x =>
                     x.Level == LogEventLevel.Error
                     && x.RenderMessage().Contains(pluginPath, StringComparison.Ordinal)

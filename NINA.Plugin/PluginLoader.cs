@@ -497,7 +497,8 @@ namespace NINA.Plugin {
             metadata.TryGetValue(nameof(AssemblyFileVersionAttribute), out string assemblyVersion);
 
             if (string.IsNullOrWhiteSpace(name)) {
-                name = Path.GetFileNameWithoutExtension(file);
+                // A failed manifest can refer to a Windows path on a Linux host.
+                name = Path.GetFileNameWithoutExtension(file.Replace('\\', '/'));
             }
             if (string.IsNullOrWhiteSpace(author)) {
                 author = string.Empty;

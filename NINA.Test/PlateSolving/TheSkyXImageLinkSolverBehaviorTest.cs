@@ -25,7 +25,6 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Collections.Concurrent;
-using System.Windows.Threading;
 
 namespace NINA.Test.PlateSolving {
 
@@ -56,17 +55,12 @@ namespace NINA.Test.PlateSolving {
             var parameter = new PlateSolveParameter { FocalLength = 600, PixelSize = 3.76, DisableNotifications = true };
             var progressThreads = new ConcurrentQueue<int>();
             var progress = new CallbackProgress<ApplicationStatus>(_ => progressThreads.Enqueue(Environment.CurrentManagedThreadId));
-            var dispatcherReady = new TaskCompletionSource<Dispatcher>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var thread = new Thread(() => {
-                Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
-                SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
-                dispatcherReady.SetResult(dispatcher);
-                Dispatcher.Run();
-            }) { IsBackground = true };
-            thread.SetApartmentState(ApartmentState.STA);
+            // The headless dispatcher runs InvokeAsync inline. Pump a dedicated caller thread
+            // so a blocked socket really would prevent the heartbeat from running.
+            using var caller = new CallerContext();
+            var thread = new Thread(caller.Run) { IsBackground = true };
             thread.Start();
-            Dispatcher caller = await dispatcherReady.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            Task<PlateSolveResult> solve = caller.InvokeAsync(() => solver.SolveAsync(source, parameter, progress, CancellationToken.None)).Task.Unwrap();
+            Task<PlateSolveResult> solve = caller.InvokeAsync(() => solver.SolveAsync(source, parameter, progress, CancellationToken.None)).Unwrap();
             var responsive = new List<bool>();
 
             try {
@@ -74,7 +68,7 @@ namespace NINA.Test.PlateSolving {
                 releaseSave.TrySetResult();
                 for (int index = 0; index < responses.Length; index++) {
                     await received[index].Task.WaitAsync(TimeSpan.FromSeconds(5));
-                    Task heartbeat = caller.InvokeAsync(() => { }).Task;
+                    Task heartbeat = caller.InvokeAsync(() => true);
                     responsive.Add(await Task.WhenAny(heartbeat, Task.Delay(TimeSpan.FromSeconds(2))) == heartbeat);
                     releaseResponse[index].TrySetResult();
                 }
@@ -92,7 +86,7 @@ namespace NINA.Test.PlateSolving {
                     await solve.WaitAsync(TimeSpan.FromSeconds(5));
                     await server.WaitAsync(TimeSpan.FromSeconds(5));
                 } finally {
-                    caller.BeginInvokeShutdown(DispatcherPriority.Send);
+                    caller.Stop();
                     Assert.That(thread.Join(TimeSpan.FromSeconds(5)), Is.True, "the test dispatcher must shut down");
                 }
             }
@@ -175,6 +169,31 @@ namespace NINA.Test.PlateSolving {
                     return path;
                 });
             return imageData.Object;
+        }
+
+        private sealed class CallerContext : SynchronizationContext, IDisposable {
+            private readonly BlockingCollection<Action> queue = new();
+
+            public override void Post(SendOrPostCallback callback, object? state) {
+                queue.Add(() => callback(state));
+            }
+
+            public Task<T> InvokeAsync<T>(Func<T> callback) {
+                var task = new Task<T>(callback);
+                queue.Add(() => task.RunSynchronously(TaskScheduler.Default));
+                return task;
+            }
+
+            public void Run() {
+                SetSynchronizationContext(this);
+                foreach (var action in queue.GetConsumingEnumerable()) {
+                    action();
+                }
+            }
+
+            public void Stop() => queue.CompleteAdding();
+
+            public void Dispose() => queue.Dispose();
         }
 
         private sealed class TestableTheSkyXImageLinkSolver : TheSkyXImageLinkSolver {

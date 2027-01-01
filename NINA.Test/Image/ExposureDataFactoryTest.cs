@@ -19,11 +19,13 @@ namespace NINA.Test.Image {
 
         [TestCase("Bgr24")]
         [TestCase("Bgr32")]
+        [TestCase("Bgra32")]
         [TestCase("Pbgra32")]
         public async Task CreateImageArrayExposureDataFromBitmapSource_ColorFormats_PreserveGray8Pixels(string formatName) {
             PixelFormat format = formatName switch {
                 "Bgr24" => PixelFormats.Bgr24,
                 "Bgr32" => PixelFormats.Bgr32,
+                "Bgra32" => PixelFormats.Bgra32,
                 _ => PixelFormats.Pbgra32
             };
             Color[] colors = [Colors.Black, Colors.White, Colors.Red, Colors.Lime, Colors.Blue, Colors.Gray, Colors.Cyan, Color.FromRgb(37, 149, 211)];

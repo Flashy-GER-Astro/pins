@@ -86,7 +86,10 @@ namespace NINA.Image.ImageData {
                 return ArrayFrom16BitSource(source);
             } else if (source.Format == PixelFormats.Gray8 || source.Format == PixelFormats.Indexed8) {
                 return ArrayFrom8BitSource(source);
-            } else if (source.Format == PixelFormats.Bgr24 || source.Format == PixelFormats.Bgr32 || source.Format == PixelFormats.Pbgra32) {
+            } else if (source.Format == PixelFormats.Bgr24 ||
+                       source.Format == PixelFormats.Bgr32 ||
+                       source.Format == PixelFormats.Bgra32 ||
+                       source.Format == PixelFormats.Pbgra32) {
                 var convertedSource = new FormatConvertedBitmap(source, PixelFormats.Gray8, null, 0);
                 return ArrayFrom8BitSource(convertedSource);
             } else {

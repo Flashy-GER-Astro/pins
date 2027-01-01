@@ -35,6 +35,8 @@ namespace NINA.Test {
 
     [TestFixture]
     public class ImageMetaDataTest {
+        // Allow sub-pico-degree rounding differences across native math libraries.
+        private const double TransformToleranceDegrees = 1e-12;
 
         [Test]
         public void DefaultValuesTest() {
@@ -303,8 +305,8 @@ namespace NINA.Test {
             Assert.That(sut.Telescope.FocalRatio, Is.EqualTo(double.NaN));
 
             Assert.That(sut.Telescope.Coordinates.Epoch, Is.EqualTo(Epoch.J2000));
-            Assert.That(sut.Telescope.Coordinates.RADegrees, Is.EqualTo(59.694545007067305d));
-            Assert.That(sut.Telescope.Coordinates.Dec, Is.EqualTo(28.945185789004316d));
+            Assert.That(sut.Telescope.Coordinates.RADegrees, Is.EqualTo(59.694545007067305d).Within(TransformToleranceDegrees));
+            Assert.That(sut.Telescope.Coordinates.Dec, Is.EqualTo(28.945185789004316d).Within(TransformToleranceDegrees));
             Assert.That(sut.Telescope.SideOfPier, Is.EqualTo(PierSide.pierWest));
         }
 
@@ -334,8 +336,8 @@ namespace NINA.Test {
             };
 
             Assert.That(sut.Target.Coordinates.Epoch, Is.EqualTo(Epoch.J2000));
-            Assert.That(sut.Target.Coordinates.RADegrees, Is.EqualTo(59.694545007067305d));
-            Assert.That(sut.Target.Coordinates.Dec, Is.EqualTo(28.945185789004316d));
+            Assert.That(sut.Target.Coordinates.RADegrees, Is.EqualTo(59.694545007067305d).Within(TransformToleranceDegrees));
+            Assert.That(sut.Target.Coordinates.Dec, Is.EqualTo(28.945185789004316d).Within(TransformToleranceDegrees));
         }
 
         [Test]

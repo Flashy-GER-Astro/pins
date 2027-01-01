@@ -555,6 +555,13 @@ namespace NINA.Astrometry {
 
             var raDiff = a.raAngle - b.raAngle;
             var decDiff = a.decAngle - b.decAngle;
+
+            // SOFA's vector cross product can retain rounding residue for identical inputs.
+            // Keep the full SOFA precision for every nonzero offset.
+            if (raDiff.Radians == 0 && decDiff.Radians == 0) {
+                return new Separation();
+            }
+
             var distance = Angle.ByRadians(SOFA.Seps(a.raAngle.Radians, a.decAngle.Radians, b.raAngle.Radians, b.decAngle.Radians));
 
             var y = raDiff.Sin() * b.decAngle.Cos();
