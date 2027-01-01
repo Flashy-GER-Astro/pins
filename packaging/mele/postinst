@@ -6,6 +6,11 @@ if ! id pins-mele-api >/dev/null 2>&1; then
   useradd --system --no-create-home --shell /usr/sbin/nologin pins-mele-api
 fi
 
+if [[ ! -s /etc/pins-mele/admin ]]; then
+  (umask 077; python3 -c 'import secrets; print(secrets.token_hex(10))' > /etc/pins-mele/admin)
+fi
+chmod 600 /etc/pins-mele/admin
+
 install -d /usr/share/astap/data /usr/local/bin
 if [[ ! -e /usr/local/bin/astap_cli && ! -L /usr/local/bin/astap_cli ]]; then
   ln -s /usr/bin/astap_cli /usr/local/bin/astap_cli
@@ -14,5 +19,6 @@ fi
 if [[ -d /run/systemd/system ]]; then
   systemctl daemon-reload
   systemctl enable sysupdate-api.service pins-mele-regdomain.service
+  systemctl enable --now pins-mele-settings.socket
   systemctl restart sysupdate-api.service
 fi

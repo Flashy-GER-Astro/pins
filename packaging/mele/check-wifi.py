@@ -11,6 +11,7 @@ import uuid
 
 from fastapi import BackgroundTasks, HTTPException
 import mele
+import settings
 import wifi
 
 CLIENT = dict(ssid="Stern:warte", password="example only", auto_connect=True)
@@ -125,6 +126,75 @@ class WifiTest(unittest.TestCase):
             self.assertFalse(Path(wifi.SOCKET).exists())
             apply.assert_called_once()
 
+    def check_web_settings(self, http, headers):
+        from threading import Thread
+
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            socket.socket(socket.AF_UNIX) as server,
+            patch.dict("os.environ", CREDENTIALS_DIRECTORY=folder),
+            patch.object(mele, "SETTINGS_SOCKET", folder + "/settings"),
+            patch.object(settings, "LOCK", folder + "/lock"),
+            patch("wifi.AP", Path(folder) / "profile"),
+            patch("wifi.MODE", Path(folder) / "mode"),
+            patch("wifi.nm") as nm,
+            patch("wifi.activate") as activate,
+            patch("wifi.run") as run,
+            patch("wifi.write_profile") as save,
+            patch("region.apply") as regional,
+            patch.object(mele.upstream, "get_wifi_status") as status,
+        ):
+            Path(folder, "admin").write_text("private-code")
+            server.bind(mele.SETTINGS_SOCKET)
+            server.listen(1)
+            server.settimeout(4)
+            nm.side_effect = lambda *args: {
+                "DEVICE,TYPE,STATE": "eth0:ethernet:connected\n" + DEVICE,
+                "WIFI-PROPERTIES.AP": "yes",
+                "GENERAL.CONNECTION": "PINS-MeLE" if wifi.MODE.exists() else "--",
+            }.get(args[2] if args[0] == "-t" else args[1], "--")
+            save.side_effect = lambda path, content: wifi.AP.write_bytes(content) if path == wifi.AP else None
+
+            def handle():
+                with server.accept()[0] as conn:
+                    settings.serve(conn)
+
+            http.request("PUT", "/wifi/mode", '{"desiredMode":"hotspot"}',
+                         headers | {"X-Pins-Admin": "wrong"})
+            response = http.getresponse()
+            self.assertEqual(response.status, 403)
+            response.read()
+            zone = "UTC" if settings.region.status()["timezone"] != "UTC" else "Europe/Berlin"
+            for method, path, body in [
+                ("PUT", "/system/localization", {"timezone": zone}),
+                ("POST", "/wifi/connect", CLIENT),
+                ("POST", "/wifi/hotspot/settings", {"password": "example only"}),
+                ("PUT", "/wifi/mode", {"desiredMode": "hotspot"}),
+                ("PUT", "/wifi/mode", {"desiredMode": "auto"}),
+            ]:
+                thread = Thread(target=handle, daemon=True)
+                thread.start()
+                http.request(method, path, json.dumps(body), headers | {"X-Pins-Admin": "private-code"})
+                response = http.getresponse()
+                data = json.loads(response.read())
+                self.assertEqual(response.status, 200, data)
+                thread.join(5)
+                job = data.get("job", data)
+                if "jobId" in job:
+                    http.request("GET", "/jobs/" + job["jobId"], headers=headers)
+                    job = json.loads(http.getresponse().read())
+                self.assertEqual(job["status"], "success", job)
+                if path == "/wifi/mode":
+                    self.assertEqual(wifi.MODE.exists(), body["desiredMode"] == "hotspot")
+                    status.return_value.observedMode = "hotspot" if wifi.MODE.exists() else "disconnected"
+                    http.request("GET", "/wifi/mode", headers=headers)
+                    mode = json.loads(http.getresponse().read())
+                    self.assertEqual(mode["desiredMode"], body["desiredMode"])
+                    self.assertEqual(mode["observedMode"], status.return_value.observedMode)
+            regional.assert_called_once_with({"timezone": zone})
+            activate.assert_called_with("id", "PINS-MeLE", "wlp2s0")
+            run.assert_called_once_with("/usr/sbin/pins-mele", "fallback-on", "wlp2s0", timeout=20)
+
     def test_http(self):
         from http.client import HTTPConnection
         from threading import Thread
@@ -159,12 +229,14 @@ class WifiTest(unittest.TestCase):
                     response = http.getresponse()
                     self.assertEqual(response.status, expected)
                     self.assertNotIn(CLIENT["password"], response.read().decode())
+                self.check_web_settings(http, headers)
                 http.request("GET", "/wifi/scan")
                 response = http.getresponse()
                 self.assertIn(response.status, (401, 403))
                 response.read()
                 http.request("OPTIONS", "/wifi/connect", headers={"Origin": "http://localhost:5000",
-                             "Access-Control-Request-Method": "POST"})
+                             "Access-Control-Request-Method": "POST",
+                             "Access-Control-Request-Headers": "authorization,content-type,x-pins-admin"})
                 response = http.getresponse()
                 self.assertEqual(response.status, 200)
                 response.read()

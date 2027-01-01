@@ -1547,6 +1547,11 @@ prepare_touch_n_stars_frontend() {
   rm -rf "$tmp_dir" "$plugin_dir/app"
   clone_repo_fresh https://github.com/Touch-N-Stars/Touch-N-Stars.git "$tmp_dir" develop
 
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    git -C "$tmp_dir" apply "$ROOT_DIR/packaging/mele/frontend.patch"
+    cp packaging/mele/meleAdmin.js "$tmp_dir/src/services/"
+  fi
+
   pushd "$tmp_dir" >/dev/null
   if [[ "$PINS_PROFILE" == mele && -f package-lock.json ]]; then
     npm ci
@@ -2301,7 +2306,19 @@ setup_runtime_prerequisites() {
   fi
 }
 
+show_mele_admin_code() {
+  if [[ -t 1 ]]; then
+    printf 'MeLE web admin code (keep private): '
+    run_as_root /usr/sbin/pins-mele admin-code
+  else
+    log "MeLE web admin code: sudo pins-mele admin-code"
+  fi
+}
+
 print_summary() {
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    show_mele_admin_code
+  fi
   log "Build and install completed"
   echo
   echo "Release: $RELEASE_VERSION"
@@ -2347,6 +2364,7 @@ verify_mele_services() {
   while (( SECONDS < deadline )); do
     if systemctl is-active --quiet pins.service &&
        systemctl is-active --quiet sysupdate-api.service &&
+       systemctl is-active --quiet pins-mele-settings.socket &&
        curl "${curl_args[@]}" http://127.0.0.1:8000/health | grep -q 'pinsdaemon' &&
        curl "${curl_args[@]}" -X POST 'http://127.0.0.1:4782/hubs/notifications/negotiate?negotiateVersion=1' | grep -i 'connectionId' >/dev/null &&
        curl "${curl_args[@]}" "$api" | python3 -c '

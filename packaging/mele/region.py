@@ -1,4 +1,4 @@
-"""Ubuntu regional settings. The privileged entry point runs only from a local console/SSH."""
+"""Ubuntu regional settings. Shared by the web settings helper and interactive CLI."""
 import json
 import os
 from contextlib import ExitStack

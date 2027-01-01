@@ -1,4 +1,4 @@
-"""NetworkManager support for the MeLE wizard and one-shot SSH helper."""
+"""NetworkManager support for the MeLE wizard, settings service and one-shot SSH helper."""
 import csv
 import json
 import os
@@ -137,7 +137,7 @@ def profile(data, identifier):
         lines.append("channel=" + str(data["channel"]))
     lines += ["[wifi-security]", "key-mgmt=wpa-psk", "psk=" + secret]
     if ap:
-        lines += ["proto=rsn;", "[ipv4]", "method=shared", "[ipv6]", "method=disabled"]
+        lines += ["proto=rsn;", "[ipv4]", "method=shared", "address1=10.42.0.1/24", "[ipv6]", "method=disabled"]
     return subprocess.run(["nmcli", "--offline", "connection", "modify", "connection.autoconnect",
                            "yes" if data.get("auto_connect") else "no"],
                           input=("\n".join(lines) + "\n").encode(), capture_output=True,

@@ -1,0 +1,160 @@
+--- a/src/services/pinsDaemonHttp.js
++++ b/src/services/pinsDaemonHttp.js
+@@ -8,4 +8,5 @@
+ // structured log, which ends up in the user's log bundle.
+ import axios from 'axios';
++import { authorize, redact } from './meleAdmin';
+ import { createStructuredLog } from '@/utils/logger';
+ import { getHttpAbortSignal } from '@/utils/httpLifecycle';
+@@ -63,5 +64,6 @@
+ export const pinsDaemonHttp = axios.create();
+
+-pinsDaemonHttp.interceptors.request.use((config) => {
++pinsDaemonHttp.interceptors.request.use(async (config) => {
++  await authorize(config);
+   config.metadata = { startTime: performance.now() };
+   if (!config.signal) {
+@@ -72,6 +74,10 @@
+
+ pinsDaemonHttp.interceptors.response.use(
+-  (response) => response,
++  (response) => {
++    redact(response.config, response.status);
++    return response;
++  },
+   (error) => {
++    redact(error.config, error.response?.status);
+     if (isCanceledRequest(error)) {
+       return Promise.reject(error);
+--- a/src/services/rigConnectionSupervisor.js
++++ b/src/services/rigConnectionSupervisor.js
+@@ -36,5 +36,5 @@
+   constructor(job) {
+     const code = job?.errorCode || 'UNKNOWN';
+-    const detail = job?.errorMessage || `Network operation ${job?.jobId || ''} failed`;
++    const detail = job?.errorMessage || job?.error || `Network operation ${job?.jobId || ''} failed`;
+     super(`${code}: ${detail}`);
+     this.name = 'PinsNetworkOperationError';
+@@ -101,5 +101,5 @@
+   }
+   if (requestedMode === 'auto') {
+-    return ['client', 'hotspot', 'dual'].includes(status?.observedMode);
++    return status?.desiredMode === 'auto' && status?.observedMode !== 'unknown';
+   }
+   if (requestedMode === 'client') {
+@@ -282,9 +282,24 @@
+ }
+
++async function waitForLocalJob(id) {
++  const { default: api } = await import('@/services/apiPinsService');
++  for (let attempt = 0; attempt < 120; attempt++) {
++    const job = await api.getPinsDaemonJob(id);
++    if (job.status === 'failed') throw new PinsNetworkOperationError(job);
++    if (job.status === 'success') return;
++    await new Promise((resolve) => setTimeout(resolve, 750));
++  }
++  throw new Error('MeLE network operation timed out');
++}
++
+ export function beginNetworkTransition({ requestedMode, operationId = '' }) {
+   if (!isPinsBackend()) {
+     return Promise.reject(new Error('PINS network transitions are unavailable for this backend'));
+   }
+-  const instance = selectedInstance();
++  // Direct browser access over Ethernet has no saved instance to rediscover.
++  const instance = selectedInstance();
++  if (!instance && operationId) {
++    return waitForLocalJob(operationId);
++  }
+   const transition = {
+     operationId: String(operationId || ''),
+--- a/src/components/pins/PinsWifiCard.vue
++++ b/src/components/pins/PinsWifiCard.vue
+@@ -78,5 +78,5 @@
+           "
+           :disabled="disabled || networkTransitionActive"
+-          @click="$emit('set-network-mode', mode.value)"
++          @click="selectMode(mode.value)"
+         >
+           {{ mode.label }}
+@@ -87,5 +87,5 @@
+       <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-content-muted">
+         <span>{{
+-          $t('plugins.pins.networkMode.configured', { mode: networkModeName(desiredNetworkMode) })
++          $t('plugins.pins.networkMode.configured', { mode: networkModeName(configuredMode) })
+         }}</span>
+         <span>{{
+@@ -98,5 +98,5 @@
+
+       <p v-if="!allowConcurrentMode" class="text-xs text-status-warn">
+-        {{ $t('plugins.pins.networkMode.singleRadioWarning') }}
++        {{ locale.startsWith('de') ? 'Der Moduswechsel trennt WLAN auf diesem Adapter. LAN bleibt verbunden.' : 'Switching modes disconnects Wi-Fi on this adapter. Ethernet stays connected.' }}
+       </p>
+
+@@ -138,5 +138,5 @@
+
+     <div
+-      v-if="!simple"
++      v-if="!simple && wifiAdapters.length > 1"
+       class="w-full relative z-10 rounded-card border border-line bg-surface-2 p-4 flex flex-col gap-3"
+     >
+@@ -555,4 +555,5 @@
+         <input
+           id="pinsHotspotPassword"
++          ref="hotspotInput"
+           :value="hotspotPassword"
+           @input="$emit('update:hotspotPassword', $event.target.value)"
+@@ -562,4 +563,7 @@
+           :disabled="hotspotSaving || hotspotLoading || disabled"
+         />
++        <p v-if="pendingMode" class="text-sm text-accent">
++          {{ locale.startsWith('de') ? 'Kennwort für PINS-MeLE speichern, um den Modus zu aktivieren.' : 'Save a PINS-MeLE password to activate this mode.' }}
++        </p>
+         <p class="text-xs text-content-faint">{{ $t('plugins.pins.hotspotPasswordHint') }}</p>
+       </div>
+@@ -609,5 +613,5 @@
+ import Spinner from '@/components/helpers/Spinner.vue';
+
+-const { t } = useI18n();
++const { t, locale } = useI18n();
+
+ const bandOptions = computed(() => [
+@@ -745,5 +749,5 @@
+ });
+
+-defineEmits([
++const emit = defineEmits([
+   'toggle-stationary',
+   'scan-wifi',
+@@ -801,7 +805,30 @@
+
+ const wifiIsConnected = computed(() => Boolean(props.wifiStatus?.connected));
+-const desiredNetworkMode = computed(
++const hotspotInput = ref(null);
++const pendingMode = ref('');
++
++function selectMode(mode) {
++  if (props.hotspotConfigured) {
++    pendingMode.value = '';
++    emit('set-network-mode', mode);
++    return;
++  }
++  pendingMode.value = mode;
++  hotspotInput.value?.scrollIntoView({ block: 'center' });
++  hotspotInput.value?.focus();
++}
++
++watch(() => props.hotspotSaveResult, (result) => {
++  if (result?.status === 'success' && pendingMode.value) {
++    const mode = pendingMode.value;
++    pendingMode.value = '';
++    emit('set-network-mode', mode);
++  }
++});
++
++const configuredMode = computed(
+   () => props.wifiMode?.desiredMode || props.wifiStatus?.desiredMode || 'unknown'
+ );
++const desiredNetworkMode = computed(() => pendingMode.value || configuredMode.value);
+ const observedNetworkMode = computed(
+   () => props.wifiMode?.observedMode || props.wifiStatus?.observedMode || 'unknown'

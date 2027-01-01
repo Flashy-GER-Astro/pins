@@ -132,6 +132,7 @@ main() {
   [[ "$EUID" == 0 ]] || die "Run with sudo"
   local device
   case "${1:-}" in
+    admin-code) cat /etc/pins-mele/admin ;;
     wifi-setup) exec /usr/bin/python3 -IS /opt/pins-mele/wifi.py ;;
     region-setup) exec /usr/bin/python3 -IS /opt/pins-mele/region.py approve ;;
     wifi)
@@ -153,7 +154,7 @@ main() {
     fallback-off) systemctl disable --now pins-mele-fallback.timer ;;
     hotspot-off) nmcli connection down id PINS-MeLE; rm -f /run/pins-mele-hotspot ;;
     samba-on|samba-off) samba "$@" ;;
-    *) die "Use wifi-setup, region-setup, wifi SSID [device], hotspot [device], hotspot-off, fallback-on [device], fallback-off, samba-on [directory] or samba-off" ;;
+    *) die "Use admin-code, wifi-setup, region-setup, wifi SSID [device], hotspot [device], hotspot-off, fallback-on [device], fallback-off, samba-on [directory] or samba-off" ;;
   esac
 }
 

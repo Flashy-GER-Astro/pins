@@ -6,6 +6,7 @@ After=network.target NetworkManager.service
 User=pins-mele-api
 WorkingDirectory=/opt/pins-mele
 Environment=PYTHONPATH=/opt/pins-mele
+LoadCredential=admin:/etc/pins-mele/admin
 EnvironmentFile=/etc/pins-mele/device.env
 Environment=PYTHONDONTWRITEBYTECODE=1
 Environment=PINSDAEMON_LOG_DIR=/var/log/pins-mele

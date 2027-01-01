@@ -1,0 +1,12 @@
+[Unit]
+Description=PINS MeLE validated settings request
+
+[Service]
+ExecStart=/usr/bin/python3 -IS /opt/pins-mele/settings.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=220
+PrivateTmp=yes
+ProtectHome=yes
+NoNewPrivileges=yes

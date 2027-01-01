@@ -1,12 +1,15 @@
 """Touch-N-Stars status and locally approved regional and network settings for Ubuntu amd64."""
+import hmac
 import json
+import os
 import socket
 import subprocess
 from collections import deque
 from pathlib import Path
+from typing import Annotated
 from uuid import uuid4
 
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Header
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import main as upstream
@@ -18,7 +21,7 @@ import wifi
 # with it. In particular do not inherit the Pi startup jobs or update routes.
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "PUT", "POST"],
-                   allow_headers=["Authorization", "Content-Type"])
+                   allow_headers=["Authorization", "Content-Type", "X-Pins-Admin"])
 app.get("/health")(upstream.health)
 auth = [Depends(verify_token)]
 for path, handler in {
@@ -41,7 +44,22 @@ def localization_options():
         raise HTTPException(503, "Ubuntu localization data unavailable") from exc
 
 
+SETTINGS_SOCKET = "/run/pins-mele-settings.sock"
 jobs = deque(maxlen=32)
+
+
+def admin_socket(x_pins_admin: str | None = Header(default=None)):
+    # Old clients can only reach the interactive, one-shot approval sockets.
+    if x_pins_admin is None:
+        return None
+    directory = os.getenv("CREDENTIALS_DIRECTORY")
+    key = read(Path(directory) / "admin") if directory else ""
+    if not key or not hmac.compare_digest(key.encode(), x_pins_admin.encode()):
+        raise HTTPException(403, "Invalid MeLE admin code / Ungültiger MeLE-Admin-Code")
+    return SETTINGS_SOCKET
+
+
+AdminSocket = Annotated[str | None, Depends(admin_socket)]
 
 
 def await_approval(conn, job):
@@ -54,7 +72,8 @@ def await_approval(conn, job):
 
 
 @app.put("/system/localization", dependencies=auth)
-def update_localization(request: upstream.SystemLocalizationUpdateRequest, tasks: BackgroundTasks):
+def update_localization(request: upstream.SystemLocalizationUpdateRequest, tasks: BackgroundTasks,
+                        admin: AdminSocket = None):
     try:
         changes = region.validate(request.model_dump(exclude_none=True))
     except ValueError as exc:
@@ -66,10 +85,12 @@ def update_localization(request: upstream.SystemLocalizationUpdateRequest, tasks
         conn = socket.socket(socket.AF_UNIX)
         try:
             conn.settimeout(2)
-            conn.connect(region.SOCKET)
+            conn.connect(admin or region.SOCKET)
             conn.sendall(json.dumps(changes).encode() + b"\n")
         except OSError as exc:
             conn.close()
+            if admin:
+                raise HTTPException(503, "MeLE settings service unavailable") from exc
             raise HTTPException(403, "SSH: sudo pins-mele region-setup — "
                                 "erneut anwenden und im Terminal bestätigen / "
                                 "apply again and confirm in the terminal") from exc
@@ -174,8 +195,7 @@ def scan_wifi():
 @app.get("/wifi/status", dependencies=auth)
 async def wifi_status():
     status = await upstream.get_wifi_status()
-    if wifi.MODE.exists() and status.observedMode in ("hotspot", "dual"):
-        status.desiredMode = "hotspot"
+    status.desiredMode = "hotspot" if wifi.MODE.exists() else "auto"
     return status
 
 
@@ -190,23 +210,25 @@ def hotspot():
     return network_call(wifi.hotspot_settings, network_call(wifi.device))
 
 
-def submit_wifi(payload, tasks=None):
+def submit_wifi(payload, tasks=None, admin=None):
     data = network_call(wifi.validate, payload)
     interface = data.pop("interface")
     data["client_interface" if data["operation"] == "connect" else "hotspot_interface"] = interface
     conn = socket.socket(socket.AF_UNIX)
     try:
         conn.settimeout(2)
-        conn.connect(wifi.SOCKET)
+        conn.connect(admin or wifi.SOCKET)
         conn.sendall(json.dumps(data).encode() + b"\n")
     except OSError as exc:
         conn.close()
+        if admin:
+            raise HTTPException(503, "MeLE settings service unavailable") from exc
         raise HTTPException(403, "SSH: sudo pins-mele wifi-setup — im Terminal bestätigen / confirm in terminal") from exc
     job = dict(jobId=uuid4().hex, status="running")
     if tasks is None:
         await_approval(conn, job)
         if job["status"] != "success":
-            raise HTTPException(409, "Hotspot settings not confirmed. Check SSH.")
+            raise HTTPException(409, job.get("error", "Hotspot settings failed"))
         return dict(status="success", configured=True, message="Saved", band=data["band"],
                     channel=data["channel"], appliedToActiveHotspot=job["appliedToActiveHotspot"])
     tasks.add_task(await_approval, conn, job)
@@ -215,22 +237,22 @@ def submit_wifi(payload, tasks=None):
 
 
 @app.post("/wifi/connect", dependencies=auth)
-def connect_wifi(request: dict, tasks: BackgroundTasks):
-    return submit_wifi(dict(request, operation="connect"), tasks)
+def connect_wifi(request: dict, tasks: BackgroundTasks, admin: AdminSocket = None):
+    return submit_wifi(dict(request, operation="connect"), tasks, admin)
 
 
 @app.post("/wifi/hotspot/settings", dependencies=auth)
-def save_hotspot(request: dict):
-    return submit_wifi(dict(request, operation="settings"))
+def save_hotspot(request: dict, admin: AdminSocket = None):
+    return submit_wifi(dict(request, operation="settings"), admin=admin)
 
 
 @app.put("/wifi/mode", dependencies=auth)
-def change_mode(request: upstream.WifiModeRequest, tasks: BackgroundTasks):
+def change_mode(request: upstream.WifiModeRequest, tasks: BackgroundTasks, admin: AdminSocket = None):
     if request.desiredMode not in ("auto", "hotspot"):
         raise HTTPException(400, "Expected auto or hotspot")
-    return dict(desiredMode=request.desiredMode, job=submit_wifi(dict(operation=request.desiredMode), tasks))
+    return dict(desiredMode=request.desiredMode, job=submit_wifi(dict(operation=request.desiredMode), tasks, admin))
 
 
 @app.post("/wifi/disable", dependencies=auth)
-def switch_to_hotspot(tasks: BackgroundTasks):
-    return submit_wifi(dict(operation="hotspot"), tasks)
+def switch_to_hotspot(tasks: BackgroundTasks, admin: AdminSocket = None):
+    return submit_wifi(dict(operation="hotspot"), tasks, admin)

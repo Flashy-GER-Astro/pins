@@ -53,23 +53,25 @@ Common build options:
 
 Open Touch-N-Stars on port 5000. The backend, ninaAPI and system status service
 use 4782, 1888 and 8000 respectively. Use a trusted local network. The frontend
-uses a shared device token. Write endpoints submit regional or Wi-Fi changes
-for one-time approval on the MeLE. The API service stays unprivileged.
+uses a shared device token for status. Writes also require the device-specific
+admin code generated on installation. The unprivileged API checks its systemd
+credential and forwards changes over a group-restricted Unix socket. The
+settings helper revalidates each request and serializes changes. Older clients
+can still use the interactive approval commands. Only the MeLE build applies
+`frontend.patch` to the pinned Touch-N-Stars revision before the Vue build.
 The Pi update, firmware and repository operations are unavailable. Install new
 amd64 packages by rerunning the build. Use SSH or the local console for
 `sudo reboot` and `sudo poweroff`. The MeLE installer does not grant passwordless
 sudo to the Touch-N-Stars power buttons. An existing Pi daemon conflicts with
 this package and will not be removed automatically.
 
-## Regional settings (pins-mele-system 1.0.7 or later)
+## Regional settings (pins-mele-system 1.0.9 or later)
 
-In wizard step 4, choose the actual Wi-Fi country, time zone, UTF-8 locale
-and XKB layout. Run `sudo pins-mele region-setup` in an interactive SSH session
-or at the console. Within three minutes click **Apply changes** and confirm
-any Wi-Fi warning. Check the proposed changes in the terminal and type
-`yes` or `ja` within 90 seconds. Any other reply rejects them. The wizard
-polls the job and reloads the settings after success. Each attempt needs
-a new approval. Keep Ethernet connected when changing the Wi-Fi country.
+Keep Ethernet connected. In wizard step 4 choose the actual Wi-Fi country,
+time zone, UTF-8 locale and XKB layout. Apply changes and unlock the device
+in the browser with the code shown by the installer. To recover the code
+use `sudo pins-mele admin-code`. Access lasts 15 minutes or until reload.
+Use an isolated network because the web interface uses HTTP.
 
 The keyboard setting is for the local console after reboot. Changing layouts
 clears the previous XKB variant. The locale affects new sessions. Without a
@@ -80,9 +82,8 @@ language, browser keyboard and NINA observing location are separate.
 ## Network
 
 For the wizard and hotspot controls see [the network setup guide](distribution/INSTALL_EN.md).
-The wizard targets one managed Wi-Fi adapter. Configure the hotspot first
-before requesting hotspot or auto mode. The shared UI token cannot apply
-changes without a separate one-shot SSH approval. The service reads scan
+The wizard targets one managed Wi-Fi adapter. Selecting a mode without
+a hotspot profile prompts for a password before activation. The service reads scan
 results from NetworkManager and does not receive sudo privileges. Enterprise
 authentication, open networks and dual-radio role assignment are outside
 this wizard workflow.

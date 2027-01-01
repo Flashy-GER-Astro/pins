@@ -143,11 +143,11 @@ package installation, or a `sudo` ticket.
 On a smartphone in the LAN, open `http://192.168.1.50:5000` (using the actual
 MeLE IP). Touch-N-Stars must load the equipment view. Before field testing,
 verify time, time zone, and site coordinates in the profile. With
-`pins-mele-system` 1.0.7 or later, keep Ethernet connected and run
-`sudo pins-mele region-setup` over SSH. In wizard step 4 click **Apply changes**
-within three minutes and acknowledge any Wi-Fi warning. Check the proposed
-values in the terminal before typing `yes` within 90 seconds. Each approval
-is valid once. After reboot check `iw reg get`, `timedatectl`, `locale`
+`pins-mele-system` 1.0.9, change the region in the wizard over Ethernet
+and unlock it with the admin code in the browser. With scanning off select
+**Field hotspot**, save a password and join PINS-MeLE from a second device.
+Switch back to **Automatic fallback** over Ethernet. The LAN page must
+remain reachable even with Wi-Fi disconnected. After reboot check `iw reg get`, `timedatectl`, `locale`
 and the local keyboard. The SSH client's keyboard is unaffected.
 
 **Rebooting and shutting down the MeLE** must be performed over SSH or on the

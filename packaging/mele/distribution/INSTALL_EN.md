@@ -87,26 +87,16 @@ hostname -I
 
 Both services should report `active`. On the local network open `http://<MeLE-LAN-IP>:5000/`, for example `http://192.168.1.50:5000/`.
 
-### Regional settings in the wizard
+### Region, Wi-Fi and hotspot in the browser
 
-With `pins-mele-system` 1.0.7 or later, select all four values in step 4. Choose the Wi-Fi country where the device is operating. Stay connected via Ethernet and run the following over SSH or on the console.
+With `pins-mele-system` 1.0.9 and its matching MeLE frontend, the installer displays the **MeLE admin code** at the end of an interactive installation. Keep it private. To recover it use `sudo pins-mele admin-code`. Reload the page after upgrading.
 
-```bash
-sudo pins-mele region-setup
-```
+Stay on Ethernet. Use an isolated, trusted network because HTTP transmits the code and Wi-Fi passwords in clear text. Enter the code in the browser on the first change. Access lasts up to 15 minutes for this device and ends on reload. No SSH confirmation is needed.
 
-Within three minutes click **Apply changes** and acknowledge any Wi-Fi warning. Check the proposed values in the terminal and type `yes` within 90 seconds to confirm. Repeat the command for each new attempt. The keyboard layout applies to the local console after reboot.
-
-### Wi-Fi and hotspot with pins-mele-system 1.0.8 or later
-
-Stay connected over Ethernet. Check for a managed Wi-Fi adapter with `nmcli device status`. The UI sends passwords in clear text over HTTP. Use an isolated, trusted network. Alternatively join via SSH with `sudo pins-mele wifi "Home SSID"`.
-
-1. In step 5 scan for networks, select a WPA Personal network, enter its password and choose whether to connect automatically.
-2. Run `sudo pins-mele wifi-setup` over SSH before connecting. Within three minutes click Connect. Check the operation, adapter and network in the terminal and type `yes` within 15 seconds.
-3. In the network panel first save a password (8–63 bytes) for **PINS-MeLE**, optionally selecting a band and channel. Then switch to hotspot mode. **Repeat step 2 with fresh approval for each action.** Switching disconnects Wi-Fi on the same adapter.
-4. Manual hotspot mode lasts for the session. **Auto** enables persistent hotspot fallback when neither Ethernet nor Wi-Fi is connected. Disable the timer with `sudo pins-mele fallback-off`.
-
-If networks are missing check the adapter and `nmcli device wifi list`. The UI may use cached results.
+1. In wizard step 4 choose the time zone, locale, keyboard and actual Wi-Fi country. Click **Apply changes**. The console keyboard layout applies after reboot.
+2. In step 5 optionally choose a WPA Personal network, enter its password, select automatic connection if desired and connect.
+3. In **PINS Management** select **Field hotspot**. One AP-capable Wi-Fi adapter managed by NetworkManager is enough. Wi-Fi scanning can stay off. On first use save a **PINS-MeLE** password (8–63 bytes), optionally selecting band and channel. The hotspot then starts. This disconnects the Wi-Fi client on that radio and leaves Ethernet available.
+4. Select **Automatic fallback** to switch back. Automatic mode persists across restarts. Wi-Fi may show as disconnected while Ethernet is connected. Without Ethernet or Wi-Fi the fallback hotspot starts. Manual field mode lasts until restart or a mode change.
 
 ## 6. Test automatic startup
 

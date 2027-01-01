@@ -136,11 +136,11 @@ Netzwerk, Paketinstallation oder `sudo`-Ticket.
 Am Smartphone im LAN etwa `http://192.168.1.50:5000` mit der tatsächlichen
 MeLE-IP öffnen. Touch-N-Stars muss die Geräteansicht laden. Vor dem Feldtest
 Uhrzeit, Zeitzone und Standort im Profil kontrollieren. Ab `pins-mele-system`
-1.0.7 zeigt Schritt 4 die regionalen Einstellungen an. Zum Speichern über
-LAN verbunden bleiben und `sudo pins-mele region-setup` per SSH starten.
-Innerhalb von drei Minuten **Änderungen anwenden** wählen und eine eventuelle
-WLAN-Warnung bestätigen. Nur wenn die angezeigten Werte stimmen, im Terminal
-innerhalb von 90 Sekunden `ja` eingeben. Jede Freigabe gilt einmal.
+1.0.9 im Assistenten über LAN die Region ändern und mit dem Admin-Code
+im Browser freigeben. Bei ausgeschalteter WLAN-Suche **Field hotspot**
+wählen, Kennwort speichern und die Verbindung zu PINS-MeLE mit einem
+zweiten Gerät prüfen. Über LAN auf **Automatic fallback** zurückschalten.
+Die LAN-Seite muss erreichbar bleiben, auch wenn WLAN getrennt ist.
 Nach dem Neustart `iw reg get`, `timedatectl`, `locale` und die lokale
 Tastatur prüfen. Die Tastatur des SSH-Clients bleibt unverändert.
 
