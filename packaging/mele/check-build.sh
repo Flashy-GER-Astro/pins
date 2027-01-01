@@ -70,6 +70,7 @@ cd "$tmp"
   touch "$PACKAGE_ROOT/pins/NINA"
   mele_runtime_packages() { echo libicu78; }
   package_core_pins
+  grep -qw libhidapi-dev "$DEB_ROOT/DEBIAN/control"
   [[ -f "$DEB_ROOT/usr/lib/pins-mele/core/NINA" && ! -e "$DEB_ROOT/srv" ]]
   if grep -rE 'examplebuild|examplegroup|/home/pi' "$DEB_ROOT"; then
     echo "Build account leaked into the package" >&2

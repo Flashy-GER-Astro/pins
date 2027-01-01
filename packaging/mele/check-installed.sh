@@ -9,7 +9,7 @@ for path in .local .local/share .local/share/NINA .config .config/NINA; do
 done
 
 deps="$(dpkg-query -W -f='${Depends}' pins)"
-for dep in libraw-dev libcfitsio-dev libgphoto2-dev indi-bin; do
+for dep in libhidapi-dev libraw-dev libcfitsio-dev libgphoto2-dev indi-bin; do
   grep -qw "$dep" <<< "$deps"
 done
 

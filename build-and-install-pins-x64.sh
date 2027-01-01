@@ -1258,7 +1258,7 @@ package_core_pins() {
     echo "Installed-Size: $installed_size"
     # P/Invoke loads the unversioned .so links supplied by Ubuntu's dev packages.
     if [[ "$PINS_PROFILE" == mele ]]; then
-      echo "Depends: rsync, libc6, libstdc++6, libgcc-s1, $icu_package, libssl3t64, zlib1g, libusb-1.0-0, libcfitsio-dev, libraw-dev, libgphoto2-dev, indi-bin, systemd"
+      echo "Depends: rsync, libc6, libstdc++6, libgcc-s1, $icu_package, libssl3t64, zlib1g, libusb-1.0-0, libhidapi-dev, libcfitsio-dev, libraw-dev, libgphoto2-dev, indi-bin, systemd"
     fi
     echo "Description: Pins build for Ubuntu x64"
   } > "$control_dir/control"

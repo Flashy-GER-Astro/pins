@@ -7,6 +7,11 @@ LD_LIBRARY_PATH="${LD_LIBRARY_PATH%% *}"
 python3 - <<'PY'
 import ctypes
 
+# Match the .NET host's C++ runtime and IoCBindings' unversioned HID preload.
+ctypes.CDLL("libstdc++.so.6", mode=ctypes.RTLD_GLOBAL)
+ctypes.CDLL("libhidapi-hidraw.so", mode=ctypes.RTLD_GLOBAL)
+ctypes.CDLL("liboasisfocuser.so")
+
 for sdk in ("atikcameras", "altaircam", "mallincam", "nncam", "ogmacam",
             "omegonprocam", "svbonycam", "qhyccd", "PlayerOneCamera",
             "PlayerOnePW"):
