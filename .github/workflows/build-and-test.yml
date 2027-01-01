@@ -23,6 +23,10 @@ jobs:
       matrix:
         os: [ubuntu-24.04, ubuntu-26.04]
     runs-on: ${{ matrix.os }}
+    env:
+      # Exclude the NuGet native binary linked against legacy Ubuntu libraries.
+      UseSystemOpenCvSharp: 'true'
+      TEST_OUTPUT: NINA.Test/bin/Debug/net10.0/linux-x64
 
     steps:
     - name: Checkout repository
@@ -68,11 +72,52 @@ jobs:
         BUILD_JOBS: '2'
       run: |
         source ./build-and-install-pins-x64.sh
-        external=NINA.Test/bin/Debug/net10.0/linux-x64/External
+        external="$TEST_OUTPUT/External"
         build_astronomy_assets "$external"
         test -s "$external/JPLEPH"
         python3 -c 'import ctypes, sys; [ctypes.CDLL(p) for p in sys.argv[1:]]' \
           "$external/linux-x64/SOFA/libsofa_c.so" "$external/linux-x64/NOVAS/libnovas_c.so"
+
+    - name: Install native image dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends ninja-build libcfitsio-dev \
+          libtesseract-dev libjpeg-dev libpng-dev libtiff-dev libwebp-dev libeigen3-dev
+
+    - name: Restore native OpenCV runtime
+      id: opencv
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ runner.temp }}/pins-opencv/lib
+        key: opencv-${{ matrix.os }}-${{ runner.arch }}-${{ hashFiles('NINA/NINA.csproj', 'build-and-install-pins-x64.sh', '.github/workflows/build-and-test.yml') }}
+
+    - name: Prepare and verify OpenCvSharp for the test host
+      env:
+        PINS_PROFILE: mele
+        OPENCV_INSTALL_PREFIX: ${{ runner.temp }}/pins-opencv
+        CACHE_HIT: ${{ steps.opencv.outputs.cache-hit }}
+      run: |
+        source ./build-and-install-pins-x64.sh
+        configure_profile
+        native="$OPENCV_INSTALL_PREFIX/lib/libOpenCvSharpExtern.so"
+        if [[ "$CACHE_HIT" != true ]]; then
+          mkdir -p "$OPENCV_INSTALL_PREFIX/lib"
+          ensure_opencv_required_version
+          build_mele_opencvsharp "$native"
+        fi
+        install -m755 "$native" "$TEST_OUTPUT/libOpenCvSharpExtern.so"
+        export LD_LIBRARY_PATH="$OPENCV_INSTALL_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+        echo "LD_LIBRARY_PATH=$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
+        ldd "$TEST_OUTPUT/libOpenCvSharpExtern.so"
+        verify_opencvsharp "$TEST_OUTPUT/libOpenCvSharpExtern.so"
+        python3 -c 'import ctypes; ctypes.CDLL("libcfitsio.so")'
+
+    - name: Save verified native runtime before running tests
+      if: steps.opencv.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ runner.temp }}/pins-opencv/lib
+        key: ${{ steps.opencv.outputs.cache-primary-key }}
 
     - name: Run unit tests
       run: dotnet test NINA.Test/NINA.Test.csproj --configuration Debug --no-build -p:PlatformTarget=x64 --logger "trx;LogFileName=test-results.trx" --results-directory ./TestResults

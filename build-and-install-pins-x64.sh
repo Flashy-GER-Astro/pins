@@ -829,7 +829,12 @@ build_mele_opencvsharp() {
     -DOpenCV_DIR="$OPENCV_INSTALL_PREFIX/lib/cmake/opencv4"
   cmake --build "$src/build" --parallel "$BUILD_JOBS"
   native="$src/build/OpenCvSharpExtern/libOpenCvSharpExtern.so"
-  python3 - "$native" <<'PY'
+  verify_opencvsharp "$native"
+  install -Dm755 "$native" "${1:-NINA/External/$TARGET_RUNTIME/libOpenCvSharpExtern.so}"
+}
+
+verify_opencvsharp() {
+  python3 - "$1" <<'PY'
 import ctypes
 import sys
 
@@ -839,7 +844,6 @@ if cv.core_Mat_new1(ctypes.byref(mat)) != 0 or not mat.value:
     sys.exit("OpenCvSharp could not create a Mat")
 cv.core_Mat_delete(mat)
 PY
-  install -m 755 "$native" "NINA/External/$TARGET_RUNTIME/libOpenCvSharpExtern.so"
 }
 
 stage_opencvsharp_runtime_from_nuget() {
