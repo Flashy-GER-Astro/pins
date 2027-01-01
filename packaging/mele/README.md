@@ -208,6 +208,34 @@ configuration functions in Touch-N-Stars require the PINS PHD2 build.
 See the [simulator procedure](fieldtest.md#guiding-and-dithering-with-the-simulator)
 for a hardware-free check of calibration, tracking and dither settling.
 
+## GitHub release updates
+
+The setup wizard and **PINS → Upgrade** check
+[Flashy-GER-Astro/pins releases](https://github.com/Flashy-GER-Astro/pins/releases)
+for the archive matching the installed Ubuntu release and amd64. **Stable**
+checks published regular releases. **Pre-Release** checks published previews.
+**Manual** shows the local installation and opens the release page without
+checking GitHub from the MeLE. The installed Debian package version and the
+release tag use different version numbers.
+
+Browser updates require a release archive that installed the release tag
+marker. For source installations and older archives without the marker,
+install a current MeLE release once using the
+[Ubuntu installation guide](distribution/INSTALL_EN.md). A tagged archive
+build records its tag in the `pins` package.
+
+Stop captures and sequences before starting an update. Select the offered
+release, confirm the restart and unlock the MeLE admin prompt. The systemd
+update service downloads the archive from the fixed repository, verifies
+the release and Debian package checksums, and installs the verified package
+set through APT. The progress panel and its phase log are restored after
+the API restarts or the browser is reopened.
+
+On failure, the panel reports the last job state. For the full download and
+installation diagnostics use `sudo journalctl -u pins-mele-update.service`.
+If APT failed during installation, resolve the reported package problem
+before rerunning the matching release installer.
+
 ## Checks
 
 ```bash
@@ -234,6 +262,8 @@ journalctl -u sysupdate-api -u pins -n 100
 - `check-build.sh`: local regression checks for `mele_source_hash` and the
   `sudo` refresh loop (no network, package installation, or `sudo` ticket
   needed).
+- `check-updates.py`: offline checks for release selection, job admission,
+  persistent progress and archive verification.
 
 Test Wi-Fi client association, AP mode, DHCP and CPU temperature on the
 physical machine. With no supported CPU sensor or wireless interface the

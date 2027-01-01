@@ -1,0 +1,10 @@
+[Unit]
+Description=PINS MeLE release installation
+After=network.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -IS /opt/pins-mele/updates.py
+ExecStopPost=/usr/bin/python3 -IS /opt/pins-mele/updates.py interrupted
+TimeoutStartSec=45min
+PrivateTmp=yes

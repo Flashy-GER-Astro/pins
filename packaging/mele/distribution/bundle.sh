@@ -9,6 +9,7 @@ source packaging/mele/build.sh
 source packaging/mele/drivers.sh
 configure_profile package-only
 [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-x64$ ]] || fail "Invalid tag"
+export PINS_MELE_RELEASE_TAG="$TAG"
 check_required_repo_layout
 build_packages
 

@@ -10,6 +10,7 @@ if __name__ == "__main__":
 import astap
 import indi
 import region
+import updates
 import wifi
 
 LOCK = "/run/pins-mele-settings.lock"
@@ -20,6 +21,8 @@ def dispatch(payload):
         raise ValueError("Invalid settings")
     if payload.keys() == {"indiPackage"}:
         return indi.install(payload["indiPackage"])
+    if payload.keys() == {"updateTag", "channel"}:
+        return {"job": updates.public_job(updates.queue(payload["updateTag"], payload["channel"]))}
     if "operation" in payload:
         return wifi.apply(wifi.validate(payload))
     changes = region.validate(payload)

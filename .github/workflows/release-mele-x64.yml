@@ -69,6 +69,7 @@ jobs:
             bash -n "$script"
           done
           bash packaging/mele/check-build.sh
+          PYTHONDONTWRITEBYTECODE=1 python3 packaging/mele/check-updates.py
       - name: Build and package
         working-directory: source
         run: |
@@ -114,6 +115,7 @@ jobs:
           grep -Fxq "Packaging $GITHUB_SHA" BUILD.txt
           grep -Fxq "ubuntu:$UBUNTU" target-os
           bash install.sh
+          grep -Fxq "$TAG" /usr/lib/pins-mele/release-tag
           systemctl is-active --quiet pins.service
           systemctl is-active --quiet sysupdate-api.service
           dpkg --audit > audit.log

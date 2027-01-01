@@ -112,6 +112,15 @@ Die Liste zeigt verfügbare Treiber an, auch wenn kein Gerät angeschlossen ist.
 
 In Schritt 16 oder in den Plate-Solver-Einstellungen zeigt die Oberfläche die erkannten Kataloge an. D20 ist bei der Standardinstallation bereits vorhanden. Für eine Empfehlung Brennweite, Pixelgröße und Sensorabmessungen im Profil eintragen. Wenn ein Katalog fehlt oder unvollständig ist, den gewünschten Eintrag auswählen und die Installation mit dem Admin-Code freigeben. Der MeLE benötigt Internetzugang und den angezeigten freien Speicher. Die Installation läuft beim Wechsel zum nächsten Schritt weiter.
 
+### PINS aktualisieren
+
+Im Assistenten oder unter **PINS → Upgrade** den Kanal **Stable** oder
+**Pre-Release** wählen. Die Oberfläche zeigt das zu Ubuntu passende Archiv.
+Vor der Installation laufende Aufnahmen und Sequenzen beenden und das Update
+mit dem MeLE-Admin-Code freigeben. Der Installationsverlauf erscheint nach
+der Wiederverbindung erneut. Für die Installation per SSH **Manuell** wählen.
+Bei Fehlern zeigt `sudo journalctl -u pins-mele-update.service` das vollständige Protokoll.
+
 ## 6. Autostart testen
 
 Wenn keine Aufnahme läuft, starte den MeLE neu. Die SSH-Verbindung wird getrennt.

@@ -1237,6 +1237,10 @@ package_core_pins() {
   cp packaging/systemd/pins.service "$service_path"
   if [[ "$PINS_PROFILE" == mele ]]; then
     rm -f "$install_root/.install_path"
+    if [[ -n "${PINS_MELE_RELEASE_TAG:-}" ]]; then
+      [[ "$PINS_MELE_RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-x64$ ]] || fail "Invalid MeLE release tag"
+      printf '%s\n' "$PINS_MELE_RELEASE_TAG" > "$install_root/../release-tag"
+    fi
     # SourceLink metadata in portable symbols can contain absolute checkout paths.
     find "$install_root" -type f -iname '*.pdb' -delete
     # The installer supplies the local identity and executable via a drop-in.
@@ -1551,8 +1555,9 @@ prepare_touch_n_stars_frontend() {
     git -C "$plugin_dir/.." apply --ignore-space-change "$ROOT_DIR/packaging/mele/indi-plugin.patch"
     git -C "$tmp_dir" apply "$ROOT_DIR/packaging/mele/frontend.patch" \
       "$ROOT_DIR/packaging/mele/astap.patch" "$ROOT_DIR/packaging/mele/indi-frontend.patch" \
-      "$ROOT_DIR/packaging/mele/guiding.patch"
+      "$ROOT_DIR/packaging/mele/guiding.patch" "$ROOT_DIR/packaging/mele/updates.patch"
     cp packaging/mele/meleAdmin.js "$tmp_dir/src/services/"
+    cp packaging/mele/MeleUpdates.vue "$tmp_dir/src/components/pins/"
   fi
 
   pushd "$tmp_dir" >/dev/null

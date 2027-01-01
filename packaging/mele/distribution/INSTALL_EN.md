@@ -111,6 +111,15 @@ drivers. The list shows available drivers even when no device is connected.
 
 Step 16 and the plate solver settings show the detected catalogs. D20 is included in a standard installation. Enter the focal length, pixel size and sensor dimensions in the profile for a recommendation. To install a missing or incomplete catalog, select it and authorize installation with the admin code. The MeLE needs internet access and the indicated free space. You can continue to the next step while installation runs.
 
+### Update PINS
+
+In the wizard or **PINS → Upgrade**, choose **Stable** or **Pre-Release**.
+The updater shows the archive matching Ubuntu. Stop active captures and
+sequences before starting the update and authorize it with the MeLE admin
+code. The installation log reappears after reconnecting. Choose **Manual**
+to install over SSH. For the full log on failure, run
+`sudo journalctl -u pins-mele-update.service`.
+
 ## 6. Test automatic startup
 
 When no capture is running, reboot the MeLE. This disconnects SSH.

@@ -1,0 +1,87 @@
+diff --git a/src/components/setupWizard/SetupWizard.vue b/src/components/setupWizard/SetupWizard.vue
+index e3c8afd..23911a4 100644
+--- a/src/components/setupWizard/SetupWizard.vue
++++ b/src/components/setupWizard/SetupWizard.vue
+@@ -190,7 +190,7 @@ import WizardInfoStep from './steps/WizardInfoStep.vue';
+ import WizardInstanceStep from './steps/WizardInstanceStep.vue';
+ import WizardLocalizationStep from './steps/WizardLocalizationStep.vue';
+ import WizardWifiStep from './steps/WizardWifiStep.vue';
+-import WizardUpdatesStep from './steps/WizardUpdatesStep.vue';
++import WizardUpdatesStep from '@/components/pins/MeleUpdates.vue';
+ import WizardMountStep from './steps/WizardMountStep.vue';
+ import WizardSlewRateStep from './steps/WizardSlewRateStep.vue';
+ import WizardLocationStep from './steps/WizardLocationStep.vue';
+diff --git a/src/services/apiPinsService.js b/src/services/apiPinsService.js
+index fd84796..4af2ed4 100644
+--- a/src/services/apiPinsService.js
++++ b/src/services/apiPinsService.js
+@@ -775,6 +775,28 @@ export default {
+     });
+   },
+ 
++  checkMeleUpdates(channel) {
++    const { PINSDAEMON_URL } = getUrls();
++    return this._pinsDaemonGetRequest('/updates/check', {
++      baseUrl: PINSDAEMON_URL,
++      params: { channel },
++      timeout: 20000,
++    });
++  },
++
++  getMeleUpdateJob() {
++    const { PINSDAEMON_URL } = getUrls();
++    return this._pinsDaemonGetRequest('/updates/status', { baseUrl: PINSDAEMON_URL, timeout: 5000 });
++  },
++
++  installMeleUpdate(tag, channel) {
++    const { PINSDAEMON_URL } = getUrls();
++    return this._pinsDaemonPostRequest('/updates/install', { tag, channel }, {
++      baseUrl: PINSDAEMON_URL,
++      timeout: 15000,
++    });
++  },
++
+   getPinsSambaStatus() {
+     const { PINSDAEMON_URL } = getUrls();
+     return this._pinsDaemonGetRequest('/samba', {
+diff --git a/src/views/PinsPage.vue b/src/views/PinsPage.vue
+index 60f8948..ed63b74 100644
+--- a/src/views/PinsPage.vue
++++ b/src/views/PinsPage.vue
+@@ -28,8 +28,7 @@
+           <PinsServicesTab v-show="activeTab === 'services'" :simple="simple" />
+           <PinsSystemTab v-show="activeTab === 'system'" :simple="simple" />
+           <PinsIndiTab v-show="activeTab === 'indi'" />
+-          <PinsSoftwareTab v-show="activeTab === 'software'" />
+-          <PinsUpgradeTab v-show="activeTab === 'upgrade'" />
++          <MeleUpdates v-if="activeTab === 'upgrade'" />
+         </div>
+ 
+         <ExpertToggle v-if="store.isPINS" v-model="showExpert" />
+@@ -71,8 +70,7 @@ import PinsNetworkTab from '@/components/pins/tabs/PinsNetworkTab.vue';
+ import PinsServicesTab from '@/components/pins/tabs/PinsServicesTab.vue';
+ import PinsSystemTab from '@/components/pins/tabs/PinsSystemTab.vue';
+ import PinsIndiTab from '@/components/pins/tabs/PinsIndiTab.vue';
+-import PinsSoftwareTab from '@/components/pins/tabs/PinsSoftwareTab.vue';
+-import PinsUpgradeTab from '@/components/pins/tabs/PinsUpgradeTab.vue';
++import MeleUpdates from '@/components/pins/MeleUpdates.vue';
+ 
+ const { t } = useI18n();
+ const settingsStore = useSettingsStore();
+@@ -85,7 +83,7 @@ const simple = computed(() => simpleModeActive.value && !showExpert.value);
+ 
+ const activeTab = ref('network');
+ 
+-const EXPERT_TABS = ['indi', 'software'];
++const EXPERT_TABS = ['indi'];
+ 
+ const pinsNavItems = computed(() =>
+   [
+@@ -97,7 +95,6 @@ const pinsNavItems = computed(() =>
+     },
+     { name: t('plugins.pins.tabs.system'), value: 'system' },
+     { name: t('plugins.pins.tabs.indi'), value: 'indi' },
+-    { name: t('plugins.pins.tabs.software'), value: 'software' },
+     { name: t('plugins.pins.tabs.upgrade'), value: 'upgrade' },
+   ].filter((item) => !simple.value || !EXPERT_TABS.includes(item.value))
+ );

@@ -20,6 +20,7 @@ from app.auth import verify_token
 import astap
 import indi
 import region
+import updates
 import wifi
 
 # The Vue client ships a shared device token. Never expose privileged operations
@@ -286,9 +287,46 @@ def samba():
 
 
 @app.get("/updates/check", dependencies=auth)
+def check_updates(channel: str = "stable"):
+    try:
+        return updates.check(channel)
+    except updates.UpdateError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        raise HTTPException(502, "Could not check the PINS GitHub release feed") from exc
+
+
+@app.get("/updates/status", dependencies=auth)
+def update_status():
+    job = updates.latest_job()
+    return {"job": updates.public_job(job) if job else None}
+
+
+@app.post("/updates/install", dependencies=auth, status_code=202)
+def install_update(request: dict, admin: AdminSocket = None):
+    if not admin:
+        raise HTTPException(403, "MeLE admin code required")
+    if request.keys() != {"tag", "channel"} or not isinstance(request["tag"], str) or not (
+        updates.version(request["tag"]) and request["channel"] in ("stable", "prerelease")
+    ):
+        raise HTTPException(400, "Invalid release or update channel")
+    try:
+        with socket.socket(socket.AF_UNIX) as conn:
+            conn.settimeout(12)
+            conn.connect(admin)
+            payload = {"updateTag": request["tag"], "channel": request["channel"]}
+            conn.sendall(json.dumps(payload).encode() + b"\n")
+            result = json.loads(conn.makefile("rb").readline(4096))
+    except (OSError, ValueError) as exc:
+        raise HTTPException(503, "MeLE settings service unavailable") from exc
+    if result.get("status") != "success":
+        raise HTTPException(409, result.get("error", "Could not queue the update"))
+    return result["job"]
+
+
 @app.get("/repository", dependencies=auth)
-def updates_disabled():
-    raise HTTPException(501, "MeLE uses local amd64 packages. No update feed is configured.")
+def apt_repository_disabled():
+    raise HTTPException(501, "MeLE uses Ubuntu-specific release archives from GitHub")
 
 
 def network_call(action, *args):

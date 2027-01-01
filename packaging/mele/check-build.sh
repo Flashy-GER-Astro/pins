@@ -92,6 +92,7 @@ cd "$tmp"
   PACKAGE_ROOT="$tmp/package"
   DEB_ROOT="$tmp/stage"
   PACKAGE_VERSION=1.0
+  PINS_MELE_RELEASE_TAG=v1.2.3-x64
   echo "$INSTALL_DIRECTORY" > "$PACKAGE_ROOT/pins/.install_path"
   echo "$INSTALL_DIRECTORY" > "$PACKAGE_ROOT/pins/debug.pdb"
   touch "$PACKAGE_ROOT/pins/NINA"
@@ -99,6 +100,7 @@ cd "$tmp"
   package_core_pins
   grep -qw libhidapi-dev "$DEB_ROOT/DEBIAN/control"
   [[ -f "$DEB_ROOT/usr/lib/pins-mele/core/NINA" && ! -e "$DEB_ROOT/srv" ]]
+  grep -Fxq "$PINS_MELE_RELEASE_TAG" "$DEB_ROOT/usr/lib/pins-mele/release-tag"
   if grep -rE 'examplebuild|examplegroup|/home/pi' "$DEB_ROOT"; then
     echo "Build account leaked into the package" >&2
     exit 1

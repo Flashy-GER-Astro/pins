@@ -2,6 +2,7 @@
 const routes = new Set([
   'POST /packages/indi3rdparty/install',
   'POST /packages/astap/stardatabases/install',
+  'POST /updates/install',
   'PUT /system/localization',
   'POST /wifi/connect',
   'POST /wifi/hotspot/settings',
