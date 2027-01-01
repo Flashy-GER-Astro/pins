@@ -272,7 +272,7 @@ index 089707d..b1e6016 100644
  function statusClass(status) {
    if (status === 'ok') return 'text-status-ok';
 diff --git a/src/components/setupWizard/steps/WizardLocationStep.vue b/src/components/setupWizard/steps/WizardLocationStep.vue
-index f7df5d0..f066a88 100644
+index f7df5d0..6dcb4eb 100644
 --- a/src/components/setupWizard/steps/WizardLocationStep.vue
 +++ b/src/components/setupWizard/steps/WizardLocationStep.vue
 @@ -102,7 +102,7 @@
@@ -310,6 +310,15 @@ index f7df5d0..f066a88 100644
  const store = apiStore();
  const toastStore = useToastStore();
  const locationStore = useLocationStore();
+@@ -222,7 +230,7 @@ const isDirty = computed(() => {
+   const fieldsDiffer = pairs.some(([field, saved]) => {
+     const value = parseCoordinate(field);
+     if (value === null) return false;
+-    return saved === null || Math.abs(value - Number(saved)) > COORD_TOLERANCE / 10;
++    return saved === null || value !== Number(saved);
+   });
+   // Compared through the same mapping that filled the dropdown: its default for PROMPT is not
+   // a change. Otherwise skipping the step would save 0/0 together with "sync to telescope".
 diff --git a/src/components/system/SystemPowerModal.vue b/src/components/system/SystemPowerModal.vue
 index 43aca29..666759d 100644
 --- a/src/components/system/SystemPowerModal.vue
