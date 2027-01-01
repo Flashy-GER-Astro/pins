@@ -12,6 +12,7 @@ paths = [native, drivers / "lib/pins-indi", indi / "lib/usr/lib",
 env = dict(os.environ, LC_ALL="C", LD_LIBRARY_PATH=":".join(str(p.resolve()) for p in paths))
 files = [*native.glob("*.so*"), *(indi / "runtime/usr/bin").glob("*"),
          *(drivers / "bin").glob("indi_*"),
+         *(drivers / "lib/pins-indi/optional").glob("*/indi_*"),
          Path("artifacts/publish/linux-x64/libOpenCvSharpExtern.so")]
 
 system = set()

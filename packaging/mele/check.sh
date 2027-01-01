@@ -117,6 +117,7 @@ for error in (TimeoutExpired("systemctl", 4), OSError()):
 
 assert [(r.path, r.methods) for r in app.routes if r.methods != {"GET"}] == [
     ("/system/localization", {"PUT"}),
+    ("/packages/indi3rdparty/install", {"POST"}),
     ("/packages/astap/stardatabases/install", {"POST"}),
     ("/wifi/connect", {"POST"}),
     ("/wifi/hotspot/settings", {"POST"}),
@@ -127,4 +128,5 @@ PY
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/opt/pins-mele python3 packaging/mele/check-region.py
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/opt/pins-mele python3 packaging/mele/check-wifi.py
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/opt/pins-mele python3 packaging/mele/check-astap.py
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/opt/pins-mele python3 packaging/mele/check-indi.py
 echo "MeLE offline checks passed"

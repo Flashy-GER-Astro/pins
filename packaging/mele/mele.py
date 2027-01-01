@@ -18,6 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app import main as upstream
 from app.auth import verify_token
 import astap
+import indi
 import region
 import wifi
 
@@ -102,6 +103,42 @@ def update_localization(request: upstream.SystemLocalizationUpdateRequest, tasks
         tasks.add_task(await_approval, conn, job)
     jobs.append(job)
     return job.copy()
+
+
+@app.get("/packages/indi3rdparty", dependencies=auth)
+def indi_packages(onlyNotInstalled: bool = False, q: str = ""):
+    return dict(checkedAt=datetime.now(timezone.utc).isoformat(), onlyNotInstalled=onlyNotInstalled,
+                packages=indi.inventory(onlyNotInstalled, q))
+
+
+@app.get("/packages/indi3rdparty/registry", dependencies=auth)
+def indi_registry():
+    entries = indi.entries()
+    groups = {}
+    for entry in entries:
+        groups.setdefault(entry["Type"], []).append(entry)
+    return dict(updatedAt=datetime.now(timezone.utc).isoformat(), totalEntries=len(entries), entriesByType=groups)
+
+
+@app.post("/packages/indi3rdparty/install", dependencies=auth)
+def install_indi(request: upstream.IndiPackageInstallRequest, admin: AdminSocket = None):
+    if not admin:
+        raise HTTPException(403, "MeLE admin code required")
+    package = request.assetName
+    if not indi.staged(package):
+        raise HTTPException(400, "Unavailable MeLE driver package")
+    # The bundle defines the labels and roles. No request metadata reaches the filesystem.
+    try:
+        with socket.socket(socket.AF_UNIX) as conn:
+            conn.settimeout(5)
+            conn.connect(admin)
+            conn.sendall(json.dumps({"indiPackage": package}).encode() + b"\n")
+            result = json.loads(conn.makefile("rb").readline(4096))
+    except (OSError, ValueError) as exc:
+        raise HTTPException(503, "MeLE settings service unavailable") from exc
+    if result.get("status") != "success":
+        raise HTTPException(409, result.get("error", "INDI installation failed"))
+    return result
 
 
 @app.get("/packages/astap/stardatabases", dependencies=auth)

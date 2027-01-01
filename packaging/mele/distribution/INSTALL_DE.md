@@ -98,6 +98,16 @@ Bleib über LAN verbunden. Verwende nur ein isoliertes, vertrauenswürdiges Netz
 3. Unter **PINS Management** auf **Field hotspot** klicken. Ein einzelner von NetworkManager verwalteter WLAN-Adapter mit AP-Unterstützung genügt. Die WLAN-Suche kann ausgeschaltet bleiben. Beim ersten Mal das Kennwort für **PINS-MeLE** (8–63 Byte), optional Band und Kanal speichern. Danach startet der Hotspot. Die WLAN-Clientverbindung auf demselben Adapter endet, LAN bleibt verfügbar.
 4. Über **Automatic fallback** zurückschalten. Der automatische Modus bleibt nach einem Neustart aktiv. Solange LAN verbunden ist, darf WLAN als getrennt erscheinen. Ohne LAN und WLAN startet der Fallback-Hotspot. Der manuelle Feldmodus gilt bis zum Neustart oder Moduswechsel.
 
+### INDI-Geräte auswählen
+
+Im Assistenten einen vorhandenen Treiber oder zum Testen den Simulator wählen.
+Bei Bedarf nach dem Hersteller suchen und die Aktivierung mit dem MeLE-Admin-Code
+freigeben. Atik und Starlight Xpress schalten jeweils Kamera und Filterrad
+gemeinsam frei. Auch Bee Focuser, Bresser EXOS-2 und Celestron AUX sind offline
+enthalten. Danach den Treiber in der aktualisierten Liste auswählen.
+Für Flat-Panels stehen die vorhandenen INDI-Treiber zur Verfügung.
+Die Liste zeigt verfügbare Treiber an, auch wenn kein Gerät angeschlossen ist.
+
 ### ASTAP-Sternkataloge
 
 In Schritt 16 oder in den Plate-Solver-Einstellungen zeigt die Oberfläche die erkannten Kataloge an. D20 ist bei der Standardinstallation bereits vorhanden. Für eine Empfehlung Brennweite, Pixelgröße und Sensorabmessungen im Profil eintragen. Wenn ein Katalog fehlt oder unvollständig ist, den gewünschten Eintrag auswählen und die Installation mit dem Admin-Code freigeben. Der MeLE benötigt Internetzugang und den angezeigten freien Speicher. Die Installation läuft beim Wechsel zum nächsten Schritt weiter.

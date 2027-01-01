@@ -1,0 +1,137 @@
+--- a/src/components/pins/PinsIndi3rdpartyCard.vue
++++ b/src/components/pins/PinsIndi3rdpartyCard.vue
+@@ -18,5 +18,5 @@
+             {{ $t('plugins.pins.indi3rdpartyTitle') }}
+           </h3>
+-          <p class="text-content-muted text-sm">{{ $t('plugins.pins.indi3rdpartyDescription') }}</p>
++          <p class="text-content-muted text-sm">{{ $i18n.locale.startsWith('de') ? 'Zusätzliche Treiber aus dem lokalen MeLE-Paket aktivieren.' : 'Enable additional drivers from the local MeLE bundle.' }}</p>
+         </div>
+
+@@ -79,5 +79,5 @@
+           <option value="" disabled>{{ $t('plugins.pins.indi3rdpartySelect') }}</option>
+           <option v-for="pkg in drivers" :key="pkg.assetName" :value="pkg.assetName">
+-            {{ pkg.name }} - {{ pkg.version }} ({{ pkg.architecture }})
++            {{ pkg.label || pkg.name }} ({{ pkg.architecture }})
+           </option>
+         </select>
+@@ -99,11 +99,5 @@
+         </button>
+
+-        <button
+-          class="tns-btn-secondary"
+-          :disabled="loading || disabled"
+-          @click="$emit('edit-config')"
+-        >
+-          {{ $t('plugins.pins.indiRegistryEditConfig') }}
+-        </button>
++
+       </div>
+     </div>
+--- a/src/components/pins/PinsIndiInstallConfirmModal.vue
++++ b/src/components/pins/PinsIndiInstallConfirmModal.vue
+@@ -59,43 +59,5 @@
+           </div>
+
+-          <div>
+-            <label for="pins-indi-type" class="tns-label mb-1 block">
+-              {{ t('plugins.pins.indiInstallModalType') }}
+-            </label>
+-            <select
+-              id="pins-indi-type"
+-              ref="typeFieldRef"
+-              v-model="form.type"
+-              class="tns-select"
+-              :disabled="installing"
+-            >
+-              <option v-for="type in typeOptions" :key="type" :value="type">{{ type }}</option>
+-            </select>
+-            <p v-if="validation.typeError" class="mt-1 text-xs text-status-danger">
+-              {{ validation.typeError }}
+-            </p>
+-          </div>
+-
+-          <div>
+-            <label for="pins-indi-label" class="tns-label mb-1 block">
+-              {{ t('plugins.pins.indiInstallModalLabel') }}
+-            </label>
+-            <input
+-              id="pins-indi-label"
+-              ref="labelFieldRef"
+-              v-model="form.label"
+-              type="text"
+-              maxlength="200"
+-              class="tns-input"
+-              :disabled="installing"
+-              autocomplete="off"
+-            />
+-            <div class="mt-1 flex items-center justify-between gap-2">
+-              <p v-if="validation.labelError" class="text-xs text-status-danger">
+-                {{ validation.labelError }}
+-              </p>
+-              <span class="ml-auto text-xs text-content-muted">{{ trimmedLabelLength }}/200</span>
+-            </div>
+-          </div>
++          <p>{{ selectedItem?.label }}</p>
+
+           <p
+@@ -137,8 +99,6 @@
+ import { useI18n } from 'vue-i18n';
+ import {
+-  ALLOWED_INDI_DRIVER_TYPES,
+   getIndiInstallDisplayName,
+   inferIndiDriverType,
+-  normalizeIndiLabel,
+   validateIndiInstallForm,
+ } from './composables/indiInstallUtils';
+@@ -174,6 +134,4 @@
+
+ const dialogRef = ref(null);
+-const typeFieldRef = ref(null);
+-const labelFieldRef = ref(null);
+
+ const form = ref({
+@@ -182,5 +140,4 @@
+ });
+
+-const typeOptions = ALLOWED_INDI_DRIVER_TYPES;
+
+ const selectedDisplayName = computed(() => getIndiInstallDisplayName(props.selectedItem));
+@@ -188,9 +145,8 @@
+
+ const validation = computed(() => validateIndiInstallForm(form.value));
+-const trimmedLabelLength = computed(() => normalizeIndiLabel(form.value.label).length);
+
+ function initializeFormFromSelection() {
+   form.value.type = inferIndiDriverType(props.selectedItem);
+-  form.value.label = selectedDisplayName.value || '';
++  form.value.label = props.selectedItem?.label || selectedDisplayName.value || '';
+ }
+
+@@ -284,9 +240,5 @@
+
+     await nextTick();
+-    if (typeFieldRef.value) {
+-      typeFieldRef.value.focus();
+-    } else if (labelFieldRef.value) {
+-      labelFieldRef.value.focus();
+-    } else if (dialogRef.value) {
++    if (dialogRef.value) {
+       dialogRef.value.focus();
+     }
+--- a/src/components/pins/composables/installIndiDriver.js
++++ b/src/components/pins/composables/installIndiDriver.js
+@@ -41,5 +41,5 @@
+   }
+   const asset = findPackageAsset(packageName, list.packages);
+-  if (!asset) return 'packageMissing';
++  if (!asset || asset.installed) return 'packageMissing';
+
+   // Already installed but not in the driver list (an older install without registry entry) -
+--- a/src/utils/deviceDriverCatalog.js
++++ b/src/utils/deviceDriverCatalog.js
+@@ -43,4 +43,5 @@
+   ],
+   focuser: [
++    { brand: 'Bee Focuser', driver: 'indi_beefocus', package: 'indi-beefocus' },
+     { brand: 'ZWO EAF', driver: 'indi_asi_focuser', package: 'indi-asi' },
+     { brand: 'QHY Q-Focuser', driver: 'indi_qhy_focuser', package: 'indi-qhy' },

@@ -1548,7 +1548,9 @@ prepare_touch_n_stars_frontend() {
   clone_repo_fresh https://github.com/Touch-N-Stars/Touch-N-Stars.git "$tmp_dir" develop
 
   if [[ "$PINS_PROFILE" == mele ]]; then
-    git -C "$tmp_dir" apply "$ROOT_DIR/packaging/mele/frontend.patch" "$ROOT_DIR/packaging/mele/astap.patch"
+    git -C "$plugin_dir/.." apply --ignore-space-change "$ROOT_DIR/packaging/mele/indi-plugin.patch"
+    git -C "$tmp_dir" apply "$ROOT_DIR/packaging/mele/frontend.patch" \
+      "$ROOT_DIR/packaging/mele/astap.patch" "$ROOT_DIR/packaging/mele/indi-frontend.patch"
     cp packaging/mele/meleAdmin.js "$tmp_dir/src/services/"
   fi
 

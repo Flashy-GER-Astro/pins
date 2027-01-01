@@ -1,0 +1,41 @@
+--- a/Touch-N-Stars/Server/Models/INDIDriver.cs
++++ b/Touch-N-Stars/Server/Models/INDIDriver.cs
+@@ -84,8 +84,6 @@
+         var thirdPartyDrivers = ReadThirdPartyDrivers(driverType);
+
+-        if (thirdPartyDrivers.Count == 0)
+-        {
+-            return drivers;
+-        }
++        drivers.AddRange(ReadDriverListFromFile("/usr/lib/pins-indi/drivers.json")
++            .FindAll(driver => string.Equals(driver.Type, driverType, StringComparison.OrdinalIgnoreCase)));
+
+         var merged = new Dictionary<string, INDIDriver>(StringComparer.OrdinalIgnoreCase);
+@@ -122,2 +120,26 @@
+-        return new List<INDIDriver>(merged.Values);
++        var paths = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator);
++        return new List<INDIDriver>(merged.Values).FindAll(driver => IsAvailable(driver.Name, paths));
++    }
++
++    [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "access")]
++    private static extern int CheckAccess(string path, int mode);
++
++    private static bool IsAvailable(string name, string[] paths)
++    {
++        if (string.IsNullOrWhiteSpace(name) || name != Path.GetFileName(name))
++        {
++            return false;
++        }
++
++        foreach (var directory in paths)
++        {
++            const int execute = 1;
++            var path = Path.Combine(directory, name);
++            if (Path.IsPathRooted(directory) && File.Exists(path) && CheckAccess(path, execute) == 0)
++            {
++                return true;
++            }
++        }
++
++        return false;
+     }

@@ -30,9 +30,9 @@ build_mele_drivers() {
   done
   local options=()
   local -x CPATH="$prefix/include:$core/include${CPATH:+:$CPATH}"
-  for component in asi playerone svbony astroasis qhy gphoto eqmod toupbase; do
+  for component in asi playerone svbony astroasis qhy gphoto eqmod toupbase atik sx beefocus bresserexos2 celestronaux; do
     options=()
-    if [[ "$component" == gphoto ]]; then
+    if [[ "$component" == gphoto || "$component" == sx ]]; then
       options=(-DINDI_INSTALL_UDEV_RULES=OFF)
     fi
     if [[ "$component" == toupbase ]]; then
@@ -59,6 +59,10 @@ package_mele_drivers() {
   local deb="$ROOT_DIR/artifacts/pins-mele-indi_${version}_amd64.deb"
   mkdir -p "$private" "$rules" "$docs"
   find "$stage/usr/bin" -type f ! -name 'indi_*' -delete
+  # The SX adaptive optics executable has no supported device role here.
+  rm -f "$stage/usr/bin/indi_sx_ao"
+  # Optional drivers use the PINS manifest. Do not advertise inactive binaries to other clients.
+  rm -f "$stage/usr/share/indi"/indi_{atik,sx,beefocus,bresserexos2,celestronaux}.xml
   cp -a "$prefix/lib/"*.so* "$private/"
 
   # Ubuntu's fxload lacks FX3. Keep the libusb example private to QHY.
@@ -76,7 +80,8 @@ package_mele_drivers() {
   cp "$fx"/examples/{fxload.c,ezusb.c,ezusb.h} "$docs/"
   cp "$src/LICENSE" "$docs/"
   for component in "$@" \
-                   indi-asi indi-playerone indi-svbony indi-toupbase indi-astroasis indi-qhy indi-gphoto indi-eqmod; do
+                   indi-asi indi-playerone indi-svbony indi-toupbase indi-astroasis indi-qhy indi-gphoto indi-eqmod \
+                   indi-atik indi-sx indi-beefocus indi-bresserexos2 indi-celestronaux; do
     cp "$src/debian/$component/"*copyright "$docs/$component.copyright"
   done
   mkdir -p "$private/qhy"
@@ -94,8 +99,9 @@ package_mele_drivers() {
   install -m644 packaging/mele/99-pins-astro.rules "$rules/"
   udevadm verify "$rules/"*.rules
   install -Dm644 packaging/mele/indi-groups.conf "$stage/usr/lib/systemd/system/pins.service.d/indi-groups.conf"
+  python3 packaging/mele/indi.py "$stage"
   local camera_packages
-  camera_packages="$(mele_runtime_packages libcfitsio libgphoto2 libgphoto2_port libraw libnova libjpeg)"
+  camera_packages="$(mele_runtime_packages libcfitsio libgphoto2 libgphoto2_port libraw libnova libjpeg libgsl)"
   cat > "$stage/DEBIAN/control" <<EOF
 Package: pins-mele-indi
 Version: $version

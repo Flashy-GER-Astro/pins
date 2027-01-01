@@ -31,7 +31,7 @@ for driver in asi_ccd qhy_ccd playerone_ccd svbony_ccd toupcam_ccd gphoto_ccd eq
 done
 count=0
 while read -r driver; do
-  [[ "$driver" == /usr/bin/indi_* ]] || continue
+  [[ "$driver" == /usr/bin/indi_* || "$driver" == /usr/lib/pins-indi/optional/*/indi_* ]] || continue
   deps="$(LC_ALL=C ldd -r "$driver" 2>&1)" || { echo "$driver: $deps" >&2; exit 1; }
   if grep -Eq 'not found|undefined symbol:' <<< "$deps"; then
     echo "$driver: $deps" >&2

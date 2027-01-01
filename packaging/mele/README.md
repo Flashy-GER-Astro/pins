@@ -164,6 +164,14 @@ package from pinned `indi-3rdparty` `v2.1.9`:
 
 - Selected INDI drivers: `asi`, `playerone`, `svbony`, `astroasis`, `qhy`,
   `gphoto`, `eqmod`, and ToupCam-only `toupbase`.
+- Optional offline packages: Atik and Starlight Xpress (camera and wheel),
+  Bee Focuser, Bresser EXOS-2 and Celestron AUX. The MeLE build generates
+  `/usr/lib/pins-indi/drivers.json` and places the optional executables outside
+  the default PATH. The settings service enables a complete package via a
+  persistent link under `/var/lib/pins-mele/indi`. Only the PINS service
+  includes those directories in PATH. Touch-N-Stars checks for executable
+  drivers on each list refresh, including existing user registry entries.
+  Install the matching plugin, system and driver packages together.
 - Native vendor SDKs staged privately under `/usr/lib/pins-indi`: `libasi`,
   `libplayerone`, `libsvbony`, `libtoupcam`, `libastroasis`, `libqhy`,
   `libatik`, `libaltaircam`, `libmallincam`, `libnncam`, `libogmacam`,

@@ -1,5 +1,6 @@
 // Only the MeLE build includes this module. Keep the code in memory for one host.
 const routes = new Set([
+  'POST /packages/indi3rdparty/install',
   'POST /packages/astap/stardatabases/install',
   'PUT /system/localization',
   'POST /wifi/connect',

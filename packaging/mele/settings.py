@@ -8,6 +8,7 @@ import sys
 if __name__ == "__main__":
     sys.path.insert(0, "/opt/pins-mele")
 import astap
+import indi
 import region
 import wifi
 
@@ -17,6 +18,8 @@ LOCK = "/run/pins-mele-settings.lock"
 def dispatch(payload):
     if not isinstance(payload, dict):
         raise ValueError("Invalid settings")
+    if payload.keys() == {"indiPackage"}:
+        return indi.install(payload["indiPackage"])
     if "operation" in payload:
         return wifi.apply(wifi.validate(payload))
     changes = region.validate(payload)
