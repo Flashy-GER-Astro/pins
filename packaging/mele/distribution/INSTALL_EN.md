@@ -2,25 +2,70 @@
 
 Use standard amd64 on the MeLE Quieter 3Q with Intel N5105. Setup requires systemd, a regular sudo-enabled account and Internet access for Ubuntu packages and the ASTAP D20 catalogue. It installs services, USB rules and network packages. Back up profiles and images first. Keep Ethernet and a local console available.
 
-## Select the archive
+Follow these steps in Bash on the MeLE for either Ubuntu version. Public downloads require no GitHub account.
 
-Check `grep PRETTY_NAME /etc/os-release`. Use the archive ending in `ubuntu24.04-amd64.tar.gz` for 24.04.x or `ubuntu26.04-amd64.tar.gz` for 26.04.x. Put the matching archive and its `SHA256SUMS` from the same trusted source in an empty directory. Availability varies by release. GitHub source archives do not include the built packages.
+## 1. Prepare Ubuntu
 
-## Verify and install
+```bash
+grep PRETTY_NAME /etc/os-release
+dpkg --print-architecture
+whoami
+sudo apt update
+sudo apt install -y curl
+```
 
-Run in Bash from the download directory as the intended PINS user. On failure check the release, checksum and extraction directory. Use a fresh directory for a retry.
+Check for Ubuntu 24.04.x or 26.04.x, `amd64` and a user other than `root`. Use the same account for upgrades. Stop on any error.
+
+## 2. Download the archive and checksums
+
+The block selects the archive for your installed Ubuntu version. For another [release](https://github.com/Flashy-GER-Astro/pins/releases), change `tag`. Run steps 2 through 4 in the same terminal.
+
+```bash
+tag=v1.1.0-x64
+. /etc/os-release
+archive="pins-${tag#v}-ubuntu${VERSION_ID}-amd64.tar.gz"
+url="https://github.com/Flashy-GER-Astro/pins/releases/download/$tag"
+work=$(mktemp -d "$HOME/pins-install.XXXXXXXX")
+(
+  set -e
+  [[ "$ID" == ubuntu && ( "$VERSION_ID" == 24.04 || "$VERSION_ID" == 26.04 ) ]]
+  [[ "$(dpkg --print-architecture)" == amd64 && "$EUID" != 0 ]]
+  cd "${work:?}"
+  curl -fLO "$url/$archive"
+  curl -fLO "$url/SHA256SUMS"
+)
+```
+
+If you already have both files, skip the download block, change to their directory and run the following instead.
+
+```bash
+work="$PWD"
+. /etc/os-release
+archive=$(find . -maxdepth 1 -name "pins-*-x64-ubuntu${VERSION_ID}-amd64.tar.gz" -printf '%f\n')
+```
+
+Keep only one matching archive in this directory.
+
+## 3. Verify the checksum
+
+```bash
+check_pins() (
+  set -eo pipefail
+  cd "${work:?}"
+  grep -Fx -- "$(sha256sum "${archive:?}")" SHA256SUMS | sha256sum -c -
+)
+check_pins
+```
+
+Continue only if the archive name appears with `OK`. Otherwise download both files again from the same release.
+
+## 4. Install PINS
 
 ```bash
 (
   set -e
-  . /etc/os-release
-  [[ "$ID" == ubuntu && ( "$VERSION_ID" == 24.04 || "$VERSION_ID" == 26.04 ) ]]
-  [[ "$(dpkg --print-architecture)" == amd64 && "$EUID" != 0 ]]
-  shopt -s nullglob
-  archives=(pins-*-x64-ubuntu"$VERSION_ID"-amd64.tar.gz)
-  [[ ${#archives[@]} == 1 ]]
-  archive="${archives[0]}"
-  grep -Fqx "$(sha256sum "$archive")" SHA256SUMS
+  check_pins
+  cd "${work:?}"
   dest="${archive%.tar.gz}"
   [[ ! -e "$dest" ]]
   tar -xzf "$archive"
@@ -29,10 +74,31 @@ Run in Bash from the download directory as the intended PINS user. On failure ch
 )
 ```
 
+Run as a regular user. The installer prompts for sudo when needed. Use a fresh directory for a retry.
+
 The installer checks ten DEB packages including OpenCV and LibXISF and starts PINS as the login user. No compiler or .NET SDK is required. On Ubuntu 26.04 the OpenCV 4.11 build omits the FFmpeg video backend.
 
-## After installation
+## 5. Check services and Touch-N-Stars
 
-Check both services with `systemctl is-active pins sysupdate-api`. Find the address with `ip -br -4 addr` and open `http://<MeLE-IP>:5000/` on the LAN. Repeat after reboot. For diagnostics use `sudo journalctl -b -u pins -u sysupdate-api -n 100 --no-pager`.
+```bash
+systemctl is-active pins sysupdate-api
+hostname -I
+```
 
-Test simulators first, then the actual camera, mount, focuser and network on the MeLE. For updates use the same account and an archive for the installed Ubuntu release.
+Both services should report `active`. On the local network open `http://<MeLE-LAN-IP>:5000/`, for example `http://192.168.1.50:5000/`.
+
+## 6. Test automatic startup
+
+When no capture is running, reboot the MeLE. This disconnects SSH.
+
+```bash
+sudo reboot
+```
+
+Sign in again and repeat step 5. If a service fails, check the logs.
+
+```bash
+sudo journalctl -b -u pins -u sysupdate-api -n 100 --no-pager
+```
+
+Before field use, test the simulators first, then the camera, mount, focuser and network.
