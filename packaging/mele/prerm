@@ -3,7 +3,7 @@ set -euo pipefail
 
 if [[ "$1" == remove ]]; then
   if [[ -d /run/systemd/system ]]; then
-    systemctl disable --now pins-mele-fallback.timer sysupdate-api.service || true
+    systemctl disable --now pins-mele-fallback.timer sysupdate-api.service pins-mele-regdomain.service || true
   fi
   if command -v pins-mele >/dev/null; then
     pins-mele samba-off

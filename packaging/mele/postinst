@@ -13,6 +13,6 @@ fi
 
 if [[ -d /run/systemd/system ]]; then
   systemctl daemon-reload
-  systemctl enable sysupdate-api.service
+  systemctl enable sysupdate-api.service pins-mele-regdomain.service
   systemctl restart sysupdate-api.service
 fi

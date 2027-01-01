@@ -115,6 +115,9 @@ for error in (TimeoutExpired("systemctl", 4), OSError()):
         else:
             raise AssertionError("Expected HTTP 503")
 
-assert all(route.methods == {"GET"} for route in app.routes)
+assert [(r.path, r.methods) for r in app.routes if r.methods != {"GET"}] == [
+    ("/system/localization", {"PUT"})
+]
 PY
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/opt/pins-mele python3 packaging/mele/check-region.py
 echo "MeLE offline checks passed"

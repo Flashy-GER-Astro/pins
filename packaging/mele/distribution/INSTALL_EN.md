@@ -87,6 +87,16 @@ hostname -I
 
 Both services should report `active`. On the local network open `http://<MeLE-LAN-IP>:5000/`, for example `http://192.168.1.50:5000/`.
 
+### Regional settings in the wizard
+
+With `pins-mele-system` 1.0.7 or later, select all four values in step 4. Choose the Wi-Fi country where the device is operating. Stay connected via Ethernet and run the following over SSH or on the console.
+
+```bash
+sudo pins-mele region-setup
+```
+
+Within three minutes click **Apply changes** and acknowledge any Wi-Fi warning. Check the proposed values in the terminal and type `yes` within 90 seconds to confirm. Repeat the command for each new attempt. The keyboard layout applies to the local console after reboot.
+
 ## 6. Test automatic startup
 
 When no capture is running, reboot the MeLE. This disconnects SSH.

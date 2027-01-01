@@ -1,0 +1,2 @@
+# Also restore the approved country when the radio appears after boot.
+ACTION=="add", SUBSYSTEM=="ieee80211", TAG+="systemd", ENV{SYSTEMD_WANTS}+="pins-mele-regdomain.service"

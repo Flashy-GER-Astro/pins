@@ -1,17 +1,22 @@
-"""Read-only Touch-N-Stars system API for the Ubuntu amd64 package."""
+"""Touch-N-Stars status and locally approved regional settings for Ubuntu amd64."""
+import json
+import socket
 import subprocess
+from collections import deque
 from pathlib import Path
+from uuid import uuid4
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import main as upstream
 from app.auth import verify_token
+import region
 
 # The Vue client ships a shared device token. Never expose privileged operations
 # with it. In particular do not inherit the Pi startup jobs or update routes.
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET"],
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "PUT"],
                    allow_headers=["Authorization", "Content-Type"])
 app.get("/health")(upstream.health)
 auth = [Depends(verify_token)]
@@ -22,6 +27,65 @@ for path, handler in {
     "/wifi/interfaces": upstream.get_wifi_interfaces,
 }.items():
     app.get(path, dependencies=auth)(handler)
+
+
+@app.get("/system/localization", dependencies=auth, response_model=upstream.SystemLocalizationStatusResponse)
+def localization():
+    return region.status()
+
+
+@app.get("/system/localization/options", dependencies=auth, response_model=upstream.SystemLocalizationOptionsResponse)
+def localization_options():
+    try:
+        return region.options()
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        raise HTTPException(503, "Ubuntu localization data unavailable") from exc
+
+
+jobs = deque(maxlen=32)
+
+
+def await_approval(conn, job):
+    with conn:
+        try:
+            conn.settimeout(230)
+            job.update(json.loads(conn.makefile("rb").readline(4096)))
+        except (OSError, ValueError):
+            job.update(status="failed", error="Confirmation interrupted. Reload settings.")
+
+
+@app.put("/system/localization", dependencies=auth)
+def update_localization(request: upstream.SystemLocalizationUpdateRequest, tasks: BackgroundTasks):
+    try:
+        changes = region.validate(request.model_dump(exclude_none=True))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise HTTPException(503, "Ubuntu localization data unavailable") from exc
+    job = {"jobId": uuid4().hex, "status": "success"}
+    if changes:
+        conn = socket.socket(socket.AF_UNIX)
+        try:
+            conn.settimeout(2)
+            conn.connect(region.SOCKET)
+            conn.sendall(json.dumps(changes).encode() + b"\n")
+        except OSError as exc:
+            conn.close()
+            raise HTTPException(403, "SSH: sudo pins-mele region-setup — "
+                                "erneut anwenden und im Terminal bestätigen / "
+                                "apply again and confirm in the terminal") from exc
+        job["status"] = "running"
+        tasks.add_task(await_approval, conn, job)
+    jobs.append(job)
+    return job.copy()
+
+
+@app.get("/jobs/{job_id}", dependencies=auth)
+def region_job(job_id: str):
+    for job in jobs.copy():
+        if job["jobId"] == job_id:
+            return job.copy()
+    raise HTTPException(404, "Unknown regional settings job")
 
 
 def read(path):

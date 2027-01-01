@@ -87,6 +87,16 @@ hostname -I
 
 Beide Dienste müssen `active` melden. Öffne im lokalen Netz `http://<LAN-IP-des-MeLE>:5000/`, zum Beispiel `http://192.168.1.50:5000/`.
 
+### Regionale Einstellungen im Assistenten
+
+Ab `pins-mele-system` 1.0.7 in Schritt 4 alle vier Werte auswählen. Das WLAN-Land muss dem Einsatzort entsprechen. Über LAN verbunden bleiben und per SSH oder an der Konsole ausführen:
+
+```bash
+sudo pins-mele region-setup
+```
+
+Innerhalb von drei Minuten **Änderungen anwenden** wählen und ggf. die WLAN-Warnung bestätigen. Die angezeigten Werte im Terminal prüfen und innerhalb von 90 Sekunden mit `ja` bestätigen. Für jeden weiteren Versuch den Befehl neu starten. Die Tastaturbelegung gilt nach dem Neustart für die lokale Konsole.
+
 ## 6. Autostart testen
 
 Wenn keine Aufnahme läuft, starte den MeLE neu. Die SSH-Verbindung wird getrennt.

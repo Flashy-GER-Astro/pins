@@ -142,8 +142,13 @@ package installation, or a `sudo` ticket.
 
 On a smartphone in the LAN, open `http://192.168.1.50:5000` (using the actual
 MeLE IP). Touch-N-Stars must load the equipment view. Before field testing,
-verify time, time zone, and site coordinates in the profile. The system status
-API is read-only; use the local CLI commands below for changes.
+verify time, time zone, and site coordinates in the profile. With
+`pins-mele-system` 1.0.7 or later, keep Ethernet connected and run
+`sudo pins-mele region-setup` over SSH. In wizard step 4 click **Apply changes**
+within three minutes and acknowledge any Wi-Fi warning. Check the proposed
+values in the terminal before typing `yes` within 90 seconds. Each approval
+is valid once. After reboot check `iw reg get`, `timedatectl`, `locale`
+and the local keyboard. The SSH client's keyboard is unaffected.
 
 **Rebooting and shutting down the MeLE** must be performed over SSH or on the
 local console with `sudo reboot` or `sudo poweroff`. The corresponding

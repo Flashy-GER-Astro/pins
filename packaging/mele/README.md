@@ -53,12 +53,29 @@ Common build options:
 
 Open Touch-N-Stars on port 5000. The backend, ninaAPI and system status service
 use 4782, 1888 and 8000 respectively. Use a trusted local network. The frontend
-uses a shared device token, so the MeLE daemon only exposes read operations.
+uses a shared device token. The only write endpoint submits regional settings
+for one-time approval on the MeLE. The API service stays unprivileged.
 The Pi update, firmware and repository operations are unavailable. Install new
 amd64 packages by rerunning the build. Use SSH or the local console for
 `sudo reboot` and `sudo poweroff`. The MeLE installer does not grant passwordless
 sudo to the Touch-N-Stars power buttons. An existing Pi daemon conflicts with
 this package and will not be removed automatically.
+
+## Regional settings (pins-mele-system 1.0.7 or later)
+
+In wizard step 4, choose the actual Wi-Fi country, time zone, UTF-8 locale
+and XKB layout. Run `sudo pins-mele region-setup` in an interactive SSH session
+or at the console. Within three minutes click **Apply changes** and confirm
+any Wi-Fi warning. Check the proposed changes in the terminal and type
+`yes` or `ja` within 90 seconds. Any other reply rejects them. The wizard
+polls the job and reloads the settings after success. Each attempt needs
+a new approval. Keep Ethernet connected when changing the Wi-Fi country.
+
+The keyboard setting is for the local console after reboot. Changing layouts
+clears the previous XKB variant. The locale affects new sessions. Without a
+radio the country is stored for the next boot or adapter arrival. Check
+`iw reg get` on hardware, especially with firmware-managed radios. The app
+language, browser keyboard and NINA observing location are separate.
 
 ## Network
 
@@ -140,7 +157,7 @@ journalctl -u sysupdate-api -u pins -n 100
 ```
 
 - `check.sh`: offline checks for NetworkManager keyfile parsing, fallback
-  decisions, read-only routes, Samba error handling, and simulated Intel and
+  decisions, regional settings and approval, Samba error handling, and simulated Intel and
   AMD CPU sensors.
 - `check-installed.sh`: verifies user directory permissions, `pins` package
   dependencies, `libindi1` SONAME symlinks, and the `ldconfig` trigger (run as

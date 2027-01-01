@@ -119,7 +119,7 @@ build_mele_system_package() {
   src="$work/source"
   stage="$work/package"
   app="$stage/opt/pins-mele"
-  deb="$ROOT_DIR/artifacts/pins-mele-system_1.0.6+${BUILD_NUMBER}_amd64.deb"
+  deb="$ROOT_DIR/artifacts/pins-mele-system_1.0.7+${BUILD_NUMBER}_amd64.deb"
 
   if [[ ! -d "$src/.git" ]]; then
     git clone --no-checkout https://github.com/Touch-N-Stars/pinsdaemon.git "$src"
@@ -133,7 +133,7 @@ build_mele_system_package() {
   rm -rf "$stage"
   mkdir -p "$stage/DEBIAN" "$stage/etc/pins-mele" "$stage/usr/sbin" "$stage/usr/lib/systemd/system" "$app"
   cp -r "$work/export/app" "$app/"
-  cp packaging/mele/mele.py "$app/"
+  cp packaging/mele/{mele,region}.py "$app/"
   # Bundled wheels must match the system interpreter's minor version.
   local python_minor
   python_minor="$(/usr/bin/python3 -c 'import sys; print(sys.version_info.minor)')"
@@ -142,20 +142,21 @@ build_mele_system_package() {
   # Console entry points reference the temporary build venv. The service uses python3 -m.
   rm -rf "$app/bin"
   install -m 755 packaging/mele/pins-mele "$stage/usr/sbin/"
+  install -Dm644 packaging/mele/90-pins-mele-regdomain.rules "$stage/usr/lib/udev/rules.d/90-pins-mele-regdomain.rules"
   install -m 644 packaging/mele/*.service packaging/mele/*.timer "$stage/usr/lib/systemd/system/"
-  # Shared Vue compatibility token for status endpoints only.
+  # This token alone cannot authorize regional changes.
   grep '^Environment="API_TOKEN=' "$work/export/systemd/sysupdate-api.service" |
     sed 's/^Environment="//;s/"$//' > "$stage/etc/pins-mele/device.env"
   chmod 600 "$stage/etc/pins-mele/device.env"
   install -m 755 packaging/mele/postinst packaging/mele/prerm "$stage/DEBIAN/"
   cat > "$stage/DEBIAN/control" <<EOF
 Package: pins-mele-system
-Version: 1.0.6+${BUILD_NUMBER}
+Version: 1.0.7+${BUILD_NUMBER}
 Architecture: amd64
 Maintainer: PINS Team
-Depends: python3 (>= 3.$python_minor), python3 (<< 3.$((python_minor + 1))), network-manager, wpasupplicant, dnsmasq-base, iw, iproute2, astap-cli, avahi-daemon, avahi-utils
+Depends: python3 (>= 3.$python_minor), python3 (<< 3.$((python_minor + 1))), network-manager, wpasupplicant, dnsmasq-base, iw, iproute2, astap-cli, avahi-daemon, avahi-utils, locales, tzdata, xkb-data, keyboard-configuration, console-setup
 Conflicts: pinsdaemon
-Description: MeLE system integration and read-only Touch-N-Stars status API
+Description: MeLE system integration and Touch-N-Stars regional settings
 EOF
   dpkg-deb --root-owner-group --build "$stage" "$deb"
   sha256sum "$deb" > "$deb.sha256"

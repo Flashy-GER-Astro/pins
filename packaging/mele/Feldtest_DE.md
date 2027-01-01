@@ -135,8 +135,14 @@ lokal die Build-Helfer (`mele_source_hash` und `sudo`-Refresh-Schleife) ohne
 Netzwerk, Paketinstallation oder `sudo`-Ticket.
 Am Smartphone im LAN etwa `http://192.168.1.50:5000` mit der tatsächlichen
 MeLE-IP öffnen. Touch-N-Stars muss die Geräteansicht laden. Vor dem Feldtest
-Uhrzeit, Zeitzone und Standort im Profil kontrollieren. Die System-API ist
-lesend. Für Änderungen die lokalen Befehle unten verwenden.
+Uhrzeit, Zeitzone und Standort im Profil kontrollieren. Ab `pins-mele-system`
+1.0.7 zeigt Schritt 4 die regionalen Einstellungen an. Zum Speichern über
+LAN verbunden bleiben und `sudo pins-mele region-setup` per SSH starten.
+Innerhalb von drei Minuten **Änderungen anwenden** wählen und eine eventuelle
+WLAN-Warnung bestätigen. Nur wenn die angezeigten Werte stimmen, im Terminal
+innerhalb von 90 Sekunden `ja` eingeben. Jede Freigabe gilt einmal.
+Nach dem Neustart `iw reg get`, `timedatectl`, `locale` und die lokale
+Tastatur prüfen. Die Tastatur des SSH-Clients bleibt unverändert.
 
 **Neustart und Herunterfahren auf dem MeLE** erfolgen per SSH oder an der
 lokalen Konsole mit `sudo reboot` bzw. `sudo poweroff`. Die entsprechenden

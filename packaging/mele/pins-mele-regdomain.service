@@ -1,0 +1,17 @@
+[Unit]
+Description=Restore the locally approved MeLE Wi-Fi country
+ConditionPathExists=/etc/pins-mele/wifi-country
+ConditionPathExistsGlob=/sys/class/ieee80211/phy*
+After=systemd-modules-load.service
+Before=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -IS /opt/pins-mele/region.py boot
+CapabilityBoundingSet=CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target
