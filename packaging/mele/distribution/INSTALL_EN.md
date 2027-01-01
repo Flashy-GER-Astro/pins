@@ -98,6 +98,10 @@ Stay on Ethernet. Use an isolated, trusted network because HTTP transmits the co
 3. In **PINS Management** select **Field hotspot**. One AP-capable Wi-Fi adapter managed by NetworkManager is enough. Wi-Fi scanning can stay off. On first use save a **PINS-MeLE** password (8–63 bytes), optionally selecting band and channel. The hotspot then starts. This disconnects the Wi-Fi client on that radio and leaves Ethernet available.
 4. Select **Automatic fallback** to switch back. Automatic mode persists across restarts. Wi-Fi may show as disconnected while Ethernet is connected. Without Ethernet or Wi-Fi the fallback hotspot starts. Manual field mode lasts until restart or a mode change.
 
+### ASTAP star databases
+
+Step 16 and the plate solver settings show the detected catalogs. D20 is included in a standard installation. Enter the focal length, pixel size and sensor dimensions in the profile for a recommendation. To install a missing or incomplete catalog, select it and authorize installation with the admin code. The MeLE needs internet access and the indicated free space. You can continue to the next step while installation runs.
+
 ## 6. Test automatic startup
 
 When no capture is running, reboot the MeLE. This disconnects SSH.

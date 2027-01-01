@@ -132,6 +132,31 @@ catalogue into `/usr/share/astap/data`. Use `SETUP_ASTAP=false` to skip the
 catalogue download or set `MELE_D20_DEB` to a local archive with the same
 checksum. Set existing profiles to `/usr/bin/astap_cli` if needed.
 
+### Star databases in Touch-N-Stars
+
+With `pins-mele-system` 1.0.10 and the matching MeLE frontend, wizard step
+16 and the ASTAP plate solver settings share the same inventory. It checks
+the expected filenames, readable non-empty files (including symlink targets)
+and aggregate tile size of each pinned Linux release. This is a completeness
+check, not a byte-by-byte integrity check of already installed files.
+
+The installer and the wizard share `astap.py`. The MeLE build applies
+`astap.patch` only to its pinned Vue checkout. It uses D20 when optics are
+unknown and the existing field-of-view calculation otherwise. See the
+[ASTAP database guide](https://www.hnsky.org/astap.htm) for field coverage.
+The Raspberry Pi image keeps its own defaults.
+
+The browser requires admin approval for installation. The local helper
+checks available space for both the download and extracted files plus
+32 MiB, downloads as an unprivileged user, verifies the pinned SHA-256,
+and extracts only verified packages without executing package scripts.
+The helper publishes only catalog tiles and restores previous entries on
+a failed replacement. Reopen the panel to resume monitoring a running job.
+Job history is in memory and resets when the API service restarts.
+
+When updating a catalog, verify its official Linux archive, tile naming,
+size and digest together. Test against a temporary data directory first.
+
 ## Drivers and USB
 
 The installer builds INDI Core `2.1.9` and the companion `pins-mele-indi`
@@ -166,7 +191,8 @@ journalctl -u sysupdate-api -u pins -n 100
 ```
 
 - `check.sh`: offline checks for NetworkManager keyfile parsing, fallback
-  decisions, regional settings and approval, Samba error handling, and simulated Intel and
+  decisions, regional settings and approval, ASTAP inventory and installation jobs,
+  Samba error handling, and simulated Intel and
   AMD CPU sensors.
 - `check-installed.sh`: verifies user directory permissions, `pins` package
   dependencies, `libindi1` SONAME symlinks, and the `ldconfig` trigger (run as

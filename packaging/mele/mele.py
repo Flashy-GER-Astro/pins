@@ -4,8 +4,11 @@ import json
 import os
 import socket
 import subprocess
+import time
 from collections import deque
+from datetime import datetime, timezone
 from pathlib import Path
+from threading import Lock
 from typing import Annotated
 from uuid import uuid4
 
@@ -14,6 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import main as upstream
 from app.auth import verify_token
+import astap
 import region
 import wifi
 
@@ -100,12 +104,90 @@ def update_localization(request: upstream.SystemLocalizationUpdateRequest, tasks
     return job.copy()
 
 
+@app.get("/packages/astap/stardatabases", dependencies=auth)
+def catalogs(onlyNotInstalled: bool = True, q: str = ""):
+    packages = []
+    for code in astap.CATALOGS:
+        if q.strip().upper() not in code:
+            continue
+        item = astap.inspect(code, astap.DATA)
+        if not onlyNotInstalled or not item["installed"]:
+            packages.append(item)
+    return dict(checkedAt=datetime.now(timezone.utc).isoformat(), onlyNotInstalled=onlyNotInstalled,
+                packages=packages)
+
+
+catalog_lock = Lock()
+catalog_job = None
+
+
+def follow_catalog(conn, job):
+    try:
+        with conn, conn.makefile("rb") as stream:
+            conn.settimeout(360)
+            while line := stream.readline(4096):
+                update = json.loads(line)
+                job.update(update, progressUpdatedAt=time.time())
+                if job["status"] in ("success", "failed"):
+                    return
+    except (OSError, ValueError):
+        pass
+    finally:
+        if job["status"] == "running":
+            job.update(status="failed", error="ASTAP installation interrupted")
+        job["finishedAt"] = time.time()
+
+
+@app.post("/packages/astap/stardatabases/install", dependencies=auth)
+def install_catalog(request: upstream.AstapStarDatabaseInstallRequest, tasks: BackgroundTasks,
+                    admin: AdminSocket = None):
+    global catalog_job
+    if not admin:
+        raise HTTPException(403, "MeLE admin code required")
+    code = request.databaseId.upper()
+    with catalog_lock:
+        if catalog_job and catalog_job["status"] == "running":
+            if catalog_job["databaseId"] == code:
+                return catalog_job.copy()
+            raise HTTPException(409, "Another ASTAP installation is running")
+        try:
+            item = astap.preflight(code)
+        except FileExistsError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        conn = socket.socket(socket.AF_UNIX)
+        try:
+            conn.settimeout(3)
+            conn.connect(admin)
+            conn.sendall(json.dumps({"databaseId": code}).encode() + b"\n")
+        except OSError as exc:
+            conn.close()
+            raise HTTPException(503, "MeLE settings service unavailable") from exc
+        catalog_job = dict(jobId=uuid4().hex, status="running", databaseId=code, startedAt=time.time(),
+                           progressPhase="downloading", progressBytes=0, progressTotalBytes=item["downloadBytes"])
+        jobs.append(catalog_job)
+        tasks.add_task(follow_catalog, conn, catalog_job)
+        return catalog_job.copy()
+
+
+@app.get("/jobs/latest", dependencies=auth)
+def latest_job():
+    if catalog_job and catalog_job["status"] == "running":
+        return catalog_job.copy()
+    if not jobs:
+        raise HTTPException(404, "No jobs")
+    return jobs[-1].copy()
+
+
 @app.get("/jobs/{job_id}", dependencies=auth)
 def region_job(job_id: str):
+    if catalog_job and catalog_job["jobId"] == job_id:
+        return catalog_job.copy()
     for job in jobs.copy():
         if job["jobId"] == job_id:
             return job.copy()
-    raise HTTPException(404, "Unknown regional settings job")
+    raise HTTPException(404, "Unknown job")
 
 
 def read(path):

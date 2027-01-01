@@ -1,0 +1,95 @@
+--- a/src/components/setupWizard/steps/WizardStarDatabaseStep.vue
++++ b/src/components/setupWizard/steps/WizardStarDatabaseStep.vue
+@@ -6,5 +6,5 @@
+       </h2>
+       <p class="text-sm text-content-muted mt-1">
+-        {{ t('components.setupWizard.starDatabase.description') }}
++        {{ t('components.settings.plate_solver.astapDatabaseDescription') }}
+       </p>
+     </div>
+--- a/src/composables/useAstapDatabases.js
++++ b/src/composables/useAstapDatabases.js
+@@ -11,5 +11,4 @@
+   isRecommendationCovered,
+   recommendAstapDatabase,
+-  withImageDatabase,
+ } from '@/utils/astapDatabases';
+
+@@ -25,10 +24,12 @@
+   try {
+     const payload = (await apiPinsService.getAstapStarDatabases({ onlyNotInstalled: false })) || {};
+-    // The image's own database never shows up in the daemon's list, see withImageDatabase.
+-    packages.value = withImageDatabase(payload.packages);
++    packages.value = payload.packages || [];
+     checkedAt.value = payload.checkedAt || '';
+     loadError.value = null;
+     loaded.value = true;
+   } catch (error) {
++    loaded.value = false;
++    packages.value = [];
++    checkedAt.value = '';
+     loadError.value = error;
+     throw error;
+--- a/src/utils/astapDatabases.js
++++ b/src/utils/astapDatabases.js
+@@ -10,6 +10,6 @@
+ const VERY_WIDE_MIN_FOV_DEG = 20;
+
+-/** What to install when the field of view is unknown: D50 covers most telescopes. */
+-export const DEFAULT_ASTAP_DATABASE = 'D50';
++// The MeLE installer defaults to D20 when optics are unknown.
++export const DEFAULT_ASTAP_DATABASE = 'D20';
+
+ /**
+@@ -22,5 +22,5 @@
+ // The denser D-series databases serve every field the lighter ones are recommended for,
+ // nearest first.
+-const COVERED_BY = { D50: ['D80'], D05: ['D50', 'D80'] };
++const COVERED_BY = { D50: ['D80'], D20: ['D50', 'D80'], D05: ['D20', 'D50', 'D80'] };
+
+ /**
+@@ -98,4 +98,5 @@
+  */
+ export function astapJobDatabaseId(job) {
++  if (job?.databaseId) return job.databaseId;
+   const match = String(job?.command ?? '').match(ASTAP_INSTALL_COMMAND);
+   return match ? match[1] : null;
+--- a/src/components/settings/plateSolver/SetPlateSolverAstapDatabasePins.vue
++++ b/src/components/settings/plateSolver/SetPlateSolverAstapDatabasePins.vue
+@@ -36,4 +36,14 @@
+     </p>
+
++    <template v-for="pkg in astap.packages.value" :key="pkg.databaseId">
++      <p v-if="!pkg.installed && pkg.fileCount" class="text-xs text-status-warn">
++        {{ pkg.databaseId }} · {{ locale.startsWith('de') ? 'Unvollständig' : 'Incomplete' }}
++        ({{ pkg.fileCount }}/{{ pkg.expectedFiles }})
++      </p>
++    </template>
++    <p v-if="selectedPackage && !isJobActive" class="text-xs text-content-muted">
++      {{ locale.startsWith('de') ? 'Benötigter freier Speicher' : 'Free space required' }}
++      {{ formatBytes(selectedPackage.requiredBytes) }}
++    </p>
+     <p v-if="recommendationText" class="text-xs text-content-muted">{{ recommendationText }}</p>
+
+@@ -139,5 +149,5 @@
+ import { localDecimal } from '@/utils/localeNumber';
+
+-const { t } = useI18n();
++const { t, locale } = useI18n();
+
+ const astap = useAstapDatabases();
+@@ -147,4 +157,7 @@
+ const packages = astap.installable;
+ const selectedDatabaseId = ref('');
++const selectedPackage = computed(() =>
++  packages.value.find((pkg) => pkg.databaseId === selectedDatabaseId.value)
++);
+ const checkedAt = astap.checkedAt;
+
+@@ -420,5 +433,5 @@
+       failedDatabaseId.value = astapJobDatabaseId(response) || selectedDatabaseId.value;
+       setFeedback(
+-        t('components.settings.plate_solver.astapDatabaseDownloadFailed', {
++        response.error || t('components.settings.plate_solver.astapDatabaseDownloadFailed', {
+           databaseId: failedDatabaseId.value,
+         }),

@@ -1548,7 +1548,7 @@ prepare_touch_n_stars_frontend() {
   clone_repo_fresh https://github.com/Touch-N-Stars/Touch-N-Stars.git "$tmp_dir" develop
 
   if [[ "$PINS_PROFILE" == mele ]]; then
-    git -C "$tmp_dir" apply "$ROOT_DIR/packaging/mele/frontend.patch"
+    git -C "$tmp_dir" apply "$ROOT_DIR/packaging/mele/frontend.patch" "$ROOT_DIR/packaging/mele/astap.patch"
     cp packaging/mele/meleAdmin.js "$tmp_dir/src/services/"
   fi
 
@@ -1559,6 +1559,10 @@ prepare_touch_n_stars_frontend() {
     npm install
   fi
   npm run build
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    cp "$ROOT_DIR/packaging/mele/check-astap.js" .
+    node --import ./scripts/test-loader.mjs --test check-astap.js src/utils/__tests__/astapDatabases.test.js
+  fi
   popd >/dev/null
 
   mv "$tmp_dir/dist" "$plugin_dir/app"

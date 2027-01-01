@@ -7,6 +7,7 @@ import sys
 
 if __name__ == "__main__":
     sys.path.insert(0, "/opt/pins-mele")
+import astap
 import region
 import wifi
 
@@ -30,9 +31,18 @@ def serve(conn):
         line = conn.makefile("rb").readline(4097)
         if len(line) > 4096 or not line.endswith(b"\n"):
             raise ValueError("Invalid settings request")
-        with open(LOCK, "w") as lock:
+        payload = json.loads(line)
+        catalog = isinstance(payload, dict) and payload.keys() == {"databaseId"}
+        with open(LOCK + ".astap" if catalog else LOCK, "w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            result = dict(status="success", **dispatch(json.loads(line)))
+            if catalog:
+                def report(update):
+                    conn.sendall(json.dumps(update).encode() + b"\n")
+
+                details = astap.install(payload["databaseId"], report)
+            else:
+                details = dispatch(payload)
+            result = dict(status="success", **details)
     except BlockingIOError:
         result = dict(status="failed", error="Another settings change is running")
     except ValueError as exc:

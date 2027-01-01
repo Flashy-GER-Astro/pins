@@ -119,7 +119,7 @@ build_mele_system_package() {
   src="$work/source"
   stage="$work/package"
   app="$stage/opt/pins-mele"
-  deb="$ROOT_DIR/artifacts/pins-mele-system_1.0.9+${BUILD_NUMBER}_amd64.deb"
+  deb="$ROOT_DIR/artifacts/pins-mele-system_1.0.10+${BUILD_NUMBER}_amd64.deb"
 
   if [[ ! -d "$src/.git" ]]; then
     git clone --no-checkout https://github.com/Touch-N-Stars/pinsdaemon.git "$src"
@@ -133,7 +133,7 @@ build_mele_system_package() {
   rm -rf "$stage"
   mkdir -p "$stage/DEBIAN" "$stage/etc/pins-mele" "$stage/usr/sbin" "$stage/usr/lib/systemd/system" "$app"
   cp -r "$work/export/app" "$app/"
-  cp packaging/mele/{mele,region,wifi,settings}.py "$app/"
+  cp packaging/mele/{mele,region,wifi,settings,astap}.py "$app/"
   # Bundled wheels must match the system interpreter's minor version.
   local python_minor
   python_minor="$(/usr/bin/python3 -c 'import sys; print(sys.version_info.minor)')"
@@ -151,12 +151,12 @@ build_mele_system_package() {
   install -m 755 packaging/mele/postinst packaging/mele/prerm "$stage/DEBIAN/"
   cat > "$stage/DEBIAN/control" <<EOF
 Package: pins-mele-system
-Version: 1.0.9+${BUILD_NUMBER}
+Version: 1.0.10+${BUILD_NUMBER}
 Architecture: amd64
 Maintainer: PINS Team
-Depends: python3 (>= 3.$python_minor), python3 (<< 3.$((python_minor + 1))), network-manager, wpasupplicant, dnsmasq-base, iw, iproute2, astap-cli, avahi-daemon, avahi-utils, locales, tzdata, xkb-data, keyboard-configuration, console-setup
+Depends: python3 (>= 3.$python_minor), python3 (<< 3.$((python_minor + 1))), curl, ca-certificates, network-manager, wpasupplicant, dnsmasq-base, iw, iproute2, astap-cli, avahi-daemon, avahi-utils, locales, tzdata, xkb-data, keyboard-configuration, console-setup
 Conflicts: pinsdaemon
-Description: MeLE system integration and Touch-N-Stars regional and Wi-Fi settings
+Description: MeLE system integration and Touch-N-Stars regional, Wi-Fi and ASTAP settings
 EOF
   dpkg-deb --root-owner-group --build "$stage" "$deb"
   sha256sum "$deb" > "$deb.sha256"
@@ -164,31 +164,16 @@ EOF
 }
 
 setup_mele_astap() (
-  local data_dir="${1:-/usr/share/astap/data}"
   local catalog="${MELE_D20_DEB:-$ROOT_DIR/artifacts/d20_star_database.deb}"
-  local expected=9ae31902423ed51bbab431db78f703b77a44169b76a66789f5dbf65e83f3baa7
-  if ! is_truthy "$SETUP_ASTAP"; then
+  local helper=(/usr/bin/python3 -IS /opt/pins-mele/astap.py)
+  if ! is_truthy "$SETUP_ASTAP" || "${helper[@]}" check-d20; then
     return
   fi
 
-  # Use only the catalogue files. No third-party package scripts run as root.
-  if [[ "$(find "$data_dir" -maxdepth 1 -name 'd20_*.1476' -xtype f | wc -l)" -eq 1476 ]]; then
-    return
-  fi
-  if [[ ! -f "$catalog" ]]; then
+  if [[ -f "$catalog" ]]; then
+    run_as_root "${helper[@]}" install-d20 < "$catalog"
+  else
     [[ -z "${MELE_D20_DEB:-}" ]] || fail "Local D20 archive not found: $catalog"
-    curl -fL --retry 3 https://downloads.sourceforge.net/project/astap-program/star_databases/d20_star_database.deb -o "$catalog.part"
-    echo "$expected  $catalog.part" | sha256sum -c -
-    mv "$catalog.part" "$catalog"
+    run_as_root "${helper[@]}" fetch-d20
   fi
-  echo "$expected  $catalog" | sha256sum -c -
-  local tmp
-  tmp="$(mktemp -d)"
-  trap 'rm -rf "$tmp"' EXIT
-  dpkg-deb -x "$catalog" "$tmp"
-  local tiles=("$tmp"/opt/astap/d20_*.1476)
-  [[ ${#tiles[@]} == 1476 ]] || fail "Incomplete ASTAP D20 database"
-  run_as_root cp --update=none "${tiles[@]}" "$data_dir/"
-  [[ "$(find "$data_dir" -maxdepth 1 -name 'd20_*.1476' -xtype f | wc -l)" -eq 1476 ]] ||
-    fail "Incomplete D20 installation in $data_dir"
 )
