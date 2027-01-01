@@ -119,7 +119,7 @@ build_mele_system_package() {
   src="$work/source"
   stage="$work/package"
   app="$stage/opt/pins-mele"
-  deb="$ROOT_DIR/artifacts/pins-mele-system_1.0.7+${BUILD_NUMBER}_amd64.deb"
+  deb="$ROOT_DIR/artifacts/pins-mele-system_1.0.8+${BUILD_NUMBER}_amd64.deb"
 
   if [[ ! -d "$src/.git" ]]; then
     git clone --no-checkout https://github.com/Touch-N-Stars/pinsdaemon.git "$src"
@@ -133,7 +133,7 @@ build_mele_system_package() {
   rm -rf "$stage"
   mkdir -p "$stage/DEBIAN" "$stage/etc/pins-mele" "$stage/usr/sbin" "$stage/usr/lib/systemd/system" "$app"
   cp -r "$work/export/app" "$app/"
-  cp packaging/mele/{mele,region}.py "$app/"
+  cp packaging/mele/{mele,region,wifi}.py "$app/"
   # Bundled wheels must match the system interpreter's minor version.
   local python_minor
   python_minor="$(/usr/bin/python3 -c 'import sys; print(sys.version_info.minor)')"
@@ -151,12 +151,12 @@ build_mele_system_package() {
   install -m 755 packaging/mele/postinst packaging/mele/prerm "$stage/DEBIAN/"
   cat > "$stage/DEBIAN/control" <<EOF
 Package: pins-mele-system
-Version: 1.0.7+${BUILD_NUMBER}
+Version: 1.0.8+${BUILD_NUMBER}
 Architecture: amd64
 Maintainer: PINS Team
 Depends: python3 (>= 3.$python_minor), python3 (<< 3.$((python_minor + 1))), network-manager, wpasupplicant, dnsmasq-base, iw, iproute2, astap-cli, avahi-daemon, avahi-utils, locales, tzdata, xkb-data, keyboard-configuration, console-setup
 Conflicts: pinsdaemon
-Description: MeLE system integration and Touch-N-Stars regional settings
+Description: MeLE system integration and Touch-N-Stars regional and Wi-Fi settings
 EOF
   dpkg-deb --root-owner-group --build "$stage" "$deb"
   sha256sum "$deb" > "$deb.sha256"

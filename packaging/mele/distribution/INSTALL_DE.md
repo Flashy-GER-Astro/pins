@@ -97,6 +97,17 @@ sudo pins-mele region-setup
 
 Innerhalb von drei Minuten **Änderungen anwenden** wählen und ggf. die WLAN-Warnung bestätigen. Die angezeigten Werte im Terminal prüfen und innerhalb von 90 Sekunden mit `ja` bestätigen. Für jeden weiteren Versuch den Befehl neu starten. Die Tastaturbelegung gilt nach dem Neustart für die lokale Konsole.
 
+### WLAN und Hotspot ab pins-mele-system 1.0.8
+
+Über LAN verbunden bleiben. Mit `nmcli device status` prüfen, ob NetworkManager den WLAN-Adapter verwaltet. Die Weboberfläche sendet Kennwörter über HTTP im Klartext. Nur in einem vertrauenswürdigen, isolierten Netz verwenden. Alternativ per SSH mit `sudo pins-mele wifi "Mein-WLAN"` verbinden.
+
+1. In Schritt 5 nach Netzen suchen. Das WPA-Personal-Netz auswählen, Kennwort und automatische Verbindung festlegen.
+2. Vor dem Verbinden per SSH `sudo pins-mele wifi-setup` ausführen. Innerhalb von drei Minuten in der Oberfläche verbinden. Aktion, Adapter und Netz im Terminal prüfen und innerhalb von 15 Sekunden mit `ja` bestätigen.
+3. Im Netzwerkbereich für **PINS-MeLE** zunächst ein eigenes Kennwort (8–63 Byte), optional Frequenzband und Kanal speichern. Danach den Hotspot einschalten. **Für jede Aktion Schritt 2 mit neuer Freigabe wiederholen.** Der Wechsel trennt die WLAN-Verbindung am selben Adapter.
+4. Der manuelle Hotspot gilt für die laufende Sitzung. Der Modus **Auto** aktiviert den dauerhaften Hotspot-Fallback, wenn weder LAN noch WLAN verbunden ist. Mit `sudo pins-mele fallback-off` den Timer deaktivieren.
+
+Bei fehlenden Netzen den Adapter und `nmcli device wifi list` prüfen. Die Weboberfläche kann auf zwischengespeicherte Ergebnisse zurückgreifen.
+
 ## 6. Autostart testen
 
 Wenn keine Aufnahme läuft, starte den MeLE neu. Die SSH-Verbindung wird getrennt.

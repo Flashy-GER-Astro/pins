@@ -210,20 +210,20 @@ def approve(payload):
     apply(changes)
 
 
-def serve_once():
+def serve_once(address=SOCKET, handler=approve):
     if not sys.stdin.isatty():
         raise SystemExit("Use an interactive console or SSH session")
     import fcntl
-    with open("/run/pins-mele-region.lock", "w") as lock, socket.socket(socket.AF_UNIX) as server:
+    with open(address + ".lock", "w") as lock, socket.socket(socket.AF_UNIX) as server:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        Path(SOCKET).unlink(missing_ok=True)
+        Path(address).unlink(missing_ok=True)
         old_mask = os.umask(0o117)
         try:
-            server.bind(SOCKET)
+            server.bind(address)
         finally:
             os.umask(old_mask)
         try:
-            os.chown(SOCKET, 0, pwd.getpwnam("pins-mele-api").pw_gid)
+            os.chown(address, 0, pwd.getpwnam("pins-mele-api").pw_gid)
             server.listen(1)
             server.settimeout(180)
             print("Touch-N-Stars: Apply changes / Änderungen anwenden (180 s)", flush=True)
@@ -232,19 +232,19 @@ def serve_once():
             except TimeoutError:
                 raise SystemExit("No request received / Keine Anfrage erhalten")
         finally:
-            Path(SOCKET).unlink(missing_ok=True)
+            Path(address).unlink(missing_ok=True)
         with conn:
             conn.settimeout(5)
             try:
                 data = conn.makefile("rb").readline(1025)
                 if len(data) > 1024:
                     raise ValueError("Request too large")
-                approve(json.loads(data))
+                result = handler(json.loads(data))
             except (OSError, subprocess.SubprocessError, ValueError) as exc:
                 print(exc, file=sys.stderr)
                 conn.sendall(json.dumps({"status": "failed", "error": str(exc)}).encode())
                 raise SystemExit(1)
-            conn.sendall(b'{"status":"success"}')
+            conn.sendall(json.dumps({"status": "success", **(result or {})}).encode())
             print("Saved / Gespeichert")
 
 

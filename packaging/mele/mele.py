@@ -1,4 +1,4 @@
-"""Touch-N-Stars status and locally approved regional settings for Ubuntu amd64."""
+"""Touch-N-Stars status and locally approved regional and network settings for Ubuntu amd64."""
 import json
 import socket
 import subprocess
@@ -12,19 +12,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from app import main as upstream
 from app.auth import verify_token
 import region
+import wifi
 
 # The Vue client ships a shared device token. Never expose privileged operations
 # with it. In particular do not inherit the Pi startup jobs or update routes.
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "PUT"],
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "PUT", "POST"],
                    allow_headers=["Authorization", "Content-Type"])
 app.get("/health")(upstream.health)
 auth = [Depends(verify_token)]
 for path, handler in {
     "/system/time": upstream.get_system_time,
-    "/wifi/status": upstream.get_wifi_status,
     "/wifi/adapters": upstream.list_wifi_adapters,
-    "/wifi/interfaces": upstream.get_wifi_interfaces,
 }.items():
     app.get(path, dependencies=auth)(handler)
 
@@ -150,3 +149,88 @@ def samba():
 @app.get("/repository", dependencies=auth)
 def updates_disabled():
     raise HTTPException(501, "MeLE uses local amd64 packages. No update feed is configured.")
+
+
+def network_call(action, *args):
+    try:
+        return action(*args)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise HTTPException(503, "NetworkManager or Wi-Fi unavailable") from exc
+
+
+@app.get("/wifi/interfaces", dependencies=auth)
+def interfaces():
+    name = network_call(wifi.device)
+    return dict(client_interface=name, hotspot_interface=name)
+
+
+@app.get("/wifi/scan", dependencies=auth)
+def scan_wifi():
+    return network_call(wifi.scan, network_call(wifi.device))
+
+
+@app.get("/wifi/status", dependencies=auth)
+async def wifi_status():
+    status = await upstream.get_wifi_status()
+    if wifi.MODE.exists() and status.observedMode in ("hotspot", "dual"):
+        status.desiredMode = "hotspot"
+    return status
+
+
+@app.get("/wifi/mode", dependencies=auth)
+async def wifi_mode():
+    status = await wifi_status()
+    return upstream.WifiModeStatusResponse(desiredMode=status.desiredMode, observedMode=status.observedMode)
+
+
+@app.get("/wifi/hotspot/settings", dependencies=auth)
+def hotspot():
+    return network_call(wifi.hotspot_settings, network_call(wifi.device))
+
+
+def submit_wifi(payload, tasks=None):
+    data = network_call(wifi.validate, payload)
+    interface = data.pop("interface")
+    data["client_interface" if data["operation"] == "connect" else "hotspot_interface"] = interface
+    conn = socket.socket(socket.AF_UNIX)
+    try:
+        conn.settimeout(2)
+        conn.connect(wifi.SOCKET)
+        conn.sendall(json.dumps(data).encode() + b"\n")
+    except OSError as exc:
+        conn.close()
+        raise HTTPException(403, "SSH: sudo pins-mele wifi-setup — im Terminal bestätigen / confirm in terminal") from exc
+    job = dict(jobId=uuid4().hex, status="running")
+    if tasks is None:
+        await_approval(conn, job)
+        if job["status"] != "success":
+            raise HTTPException(409, "Hotspot settings not confirmed. Check SSH.")
+        return dict(status="success", configured=True, message="Saved", band=data["band"],
+                    channel=data["channel"], appliedToActiveHotspot=job["appliedToActiveHotspot"])
+    tasks.add_task(await_approval, conn, job)
+    jobs.append(job)
+    return job.copy()
+
+
+@app.post("/wifi/connect", dependencies=auth)
+def connect_wifi(request: dict, tasks: BackgroundTasks):
+    return submit_wifi(dict(request, operation="connect"), tasks)
+
+
+@app.post("/wifi/hotspot/settings", dependencies=auth)
+def save_hotspot(request: dict):
+    return submit_wifi(dict(request, operation="settings"))
+
+
+@app.put("/wifi/mode", dependencies=auth)
+def change_mode(request: upstream.WifiModeRequest, tasks: BackgroundTasks):
+    if request.desiredMode not in ("auto", "hotspot"):
+        raise HTTPException(400, "Expected auto or hotspot")
+    return dict(desiredMode=request.desiredMode, job=submit_wifi(dict(operation=request.desiredMode), tasks))
+
+
+@app.post("/wifi/disable", dependencies=auth)
+def switch_to_hotspot(tasks: BackgroundTasks):
+    return submit_wifi(dict(operation="hotspot"), tasks)

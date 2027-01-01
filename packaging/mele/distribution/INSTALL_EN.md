@@ -97,6 +97,17 @@ sudo pins-mele region-setup
 
 Within three minutes click **Apply changes** and acknowledge any Wi-Fi warning. Check the proposed values in the terminal and type `yes` within 90 seconds to confirm. Repeat the command for each new attempt. The keyboard layout applies to the local console after reboot.
 
+### Wi-Fi and hotspot with pins-mele-system 1.0.8 or later
+
+Stay connected over Ethernet. Check for a managed Wi-Fi adapter with `nmcli device status`. The UI sends passwords in clear text over HTTP. Use an isolated, trusted network. Alternatively join via SSH with `sudo pins-mele wifi "Home SSID"`.
+
+1. In step 5 scan for networks, select a WPA Personal network, enter its password and choose whether to connect automatically.
+2. Run `sudo pins-mele wifi-setup` over SSH before connecting. Within three minutes click Connect. Check the operation, adapter and network in the terminal and type `yes` within 15 seconds.
+3. In the network panel first save a password (8–63 bytes) for **PINS-MeLE**, optionally selecting a band and channel. Then switch to hotspot mode. **Repeat step 2 with fresh approval for each action.** Switching disconnects Wi-Fi on the same adapter.
+4. Manual hotspot mode lasts for the session. **Auto** enables persistent hotspot fallback when neither Ethernet nor Wi-Fi is connected. Disable the timer with `sudo pins-mele fallback-off`.
+
+If networks are missing check the adapter and `nmcli device wifi list`. The UI may use cached results.
+
 ## 6. Test automatic startup
 
 When no capture is running, reboot the MeLE. This disconnects SSH.

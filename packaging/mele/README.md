@@ -53,7 +53,7 @@ Common build options:
 
 Open Touch-N-Stars on port 5000. The backend, ninaAPI and system status service
 use 4782, 1888 and 8000 respectively. Use a trusted local network. The frontend
-uses a shared device token. The only write endpoint submits regional settings
+uses a shared device token. Write endpoints submit regional or Wi-Fi changes
 for one-time approval on the MeLE. The API service stays unprivileged.
 The Pi update, firmware and repository operations are unavailable. Install new
 amd64 packages by rerunning the build. Use SSH or the local console for
@@ -78,6 +78,14 @@ radio the country is stored for the next boot or adapter arrival. Check
 language, browser keyboard and NINA observing location are separate.
 
 ## Network
+
+For the wizard and hotspot controls see [the network setup guide](distribution/INSTALL_EN.md).
+The wizard targets one managed Wi-Fi adapter. Configure the hotspot first
+before requesting hotspot or auto mode. The shared UI token cannot apply
+changes without a separate one-shot SSH approval. The service reads scan
+results from NetworkManager and does not receive sudo privileges. Enterprise
+authentication, open networks and dual-radio role assignment are outside
+this wizard workflow.
 
 Keep Ethernet available for the first setup. Use `nmcli device status` to find
 a managed Wi-Fi adapter. Ubuntu Server installations with Wi-Fi already owned

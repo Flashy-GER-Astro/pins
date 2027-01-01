@@ -116,8 +116,13 @@ for error in (TimeoutExpired("systemctl", 4), OSError()):
             raise AssertionError("Expected HTTP 503")
 
 assert [(r.path, r.methods) for r in app.routes if r.methods != {"GET"}] == [
-    ("/system/localization", {"PUT"})
+    ("/system/localization", {"PUT"}),
+    ("/wifi/connect", {"POST"}),
+    ("/wifi/hotspot/settings", {"POST"}),
+    ("/wifi/mode", {"PUT"}),
+    ("/wifi/disable", {"POST"}),
 ]
 PY
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/opt/pins-mele python3 packaging/mele/check-region.py
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/opt/pins-mele python3 packaging/mele/check-wifi.py
 echo "MeLE offline checks passed"
