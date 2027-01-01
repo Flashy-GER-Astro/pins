@@ -13,7 +13,15 @@ This document describes how to build the PINS Debian package manually for Raspbe
 
 For a prebuilt archive follow the [English](packaging/mele/distribution/INSTALL_EN.md) or [German](packaging/mele/distribution/INSTALL_DE.md) installation guide. Otherwise build from source below. See the [MeLE notes](packaging/mele/README.md) for the OpenCV 4.11 video backend limitation and hardware test status.
 
-The [archive builder](packaging/mele/distribution/bundle.sh) uses the build host's Ubuntu release. Build each archive on its matching clean amd64 system. The [GitHub release workflow](.github/workflows/release-mele-x64.yml) currently runs on Ubuntu 24.04 only. A 24.04 archive cannot be used on 26.04. Each archive contains nine application and INDI packages plus `pins-mele-native`, which provides OpenCV and LibXISF under `/opt/pins-native/lib`. Copying only the nine DEBs from a source build omits these libraries.
+The [archive builder](packaging/mele/distribution/bundle.sh) uses the build host's Ubuntu release. Build each archive on its matching clean amd64 system. A 24.04 archive cannot be used on 26.04. Each archive contains nine application and INDI packages plus `pins-mele-native`, which provides OpenCV and LibXISF under `/opt/pins-native/lib`. Copying only the nine DEBs from a source build omits these libraries.
+
+### GitHub release drafts
+
+The [x64 workflow](.github/workflows/release-mele-x64.yml) runs when a tag matching `vMAJOR.MINOR.PATCH-x64` is pushed. To build an existing tag, select **Actions → PINS x64 Ubuntu 24.04 and 26.04 release → Run workflow** and enter the tag. Select a trusted workflow revision. It supplies the packaging scripts, while the tag selects the application commit. Both revisions are recorded in each archive's `BUILD.txt`.
+
+GitHub builds the two archives in parallel and tests each on a fresh runner of the matching Ubuntu release. Both installations must pass before the workflow creates a single draft. The draft includes the two archives, `INSTALL_DE.md`, `INSTALL_EN.md` and a shared `SHA256SUMS`. A moved tag, conflicting guides or an existing draft or release stops the release step. Review the draft and publish it manually. A failed upload may leave a partial draft, so inspect existing assets before retrying.
+
+### Local builds
 
 The installer reads `/etc/os-release` automatically, including on point releases such as 26.04.1. Build on the target Ubuntu release because the MeLE packages depend on its Python and native libraries. Switching releases invalidates the package cache. Both profiles use the SDK specified in `global.json`, installing it in `~/.dotnet` if needed.
 
