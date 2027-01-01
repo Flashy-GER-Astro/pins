@@ -7,7 +7,7 @@ export BUILD_NUMBER="$(date +%s)"
 source ./build-and-install-pins-x64.sh
 source packaging/mele/build.sh
 source packaging/mele/drivers.sh
-configure_profile
+configure_profile package-only
 [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-x64$ ]] || fail "Invalid tag"
 check_required_repo_layout
 build_packages
@@ -41,9 +41,25 @@ Description: Private OpenCV and LibXISF runtime for PINS
 EOF
 dpkg-deb --root-owner-group --build "$stage" "$bundle/debs/pins-mele-native.deb"
 
+# Use the builder's generic amd64 system libraries, even on an amd64v3 runner.
+run_as_root apt-get install -y --no-install-recommends qemu-user
+(
+  root=$(mktemp -d)
+  trap 'rm -rf "$root"' EXIT
+  for deb in "$bundle"/debs/*.deb; do
+    dpkg-deb -x "$deb" "$root"
+  done
+  python3 packaging/mele/check-isa.py "$root"
+  bash packaging/mele/check-cpu.sh "$root"
+)
+
 cp build-and-install-pins-x64.sh packaging/mele/distribution/install.sh "$bundle/"
 cp packaging/mele/{build,check-installed,check-drivers}.sh "$bundle/packaging/mele/"
-cp packaging/mele/distribution/INSTALL_*.md "$out/"
+# A new release must not direct N5105 users back to the incompatible archive.
+for guide in packaging/mele/distribution/INSTALL_*.md; do
+  sed -E "s/^tag=v[0-9.]+-x64$/tag=$TAG/" "$guide" > "$out/${guide##*/}"
+  grep -Fxq "tag=$TAG" "$out/${guide##*/}"
+done
 cp "$out"/INSTALL_*.md "$bundle/"
 printf 'Tag %s\nApplication %s\nPackaging %s\n' "$TAG" "$(git rev-parse HEAD)" "$GITHUB_SHA" > "$bundle/BUILD.txt"
 (cd "$bundle" && sha256sum debs/*.deb > packages.sha256)

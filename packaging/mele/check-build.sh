@@ -14,6 +14,16 @@ source packaging/mele/build.sh
   args=()
   opencv_profile_options args
   [[ "${args[*]}" == *-DCPU_BASELINE=SSE4_2* && "${args[*]}" != *WITH_FFMPEG* ]]
+  printf '%s\n' "${args[@]}" | grep -Fxq -- '-DCPU_DISPATCH='
+  CFLAGS="-O2 -march=native"
+  CXXFLAGS="-march=x86-64-v3"
+  configure_mele_cpu
+  [[ "$CFLAGS" == "-O2 -march=native -march=x86-64-v2 -mtune=generic" ]]
+  [[ "$CXXFLAGS" == "-march=x86-64-v3 -march=x86-64-v2 -mtune=generic" ]]
+  if (CFLAGS=-mavx2 configure_mele_cpu); then
+    echo "MeLE accepted an unconditional AVX2 requirement" >&2
+    exit 1
+  fi
   configure_build_os ubuntu 26.04
   [[ "$BUILD_OS" == ubuntu:26.04 && "$CMAKE_POLICY_VERSION_MINIMUM" == 3.5 ]]
   args=()
@@ -53,6 +63,23 @@ configure_profile
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
+(
+  run_as_root() { "$@"; }
+  if native_target_matches missing; then exit 1; fi
+  echo -march=x86-64-v3 > old-target
+  if native_target_matches old-target; then exit 1; fi
+  record_native_target new-target
+  native_target_matches new-target
+
+  # A build host can execute a v3 binary even when the MeLE cannot.
+  mkdir incompatible
+  gcc -x c - -Wl,-z,x86-64-v3 -o incompatible/test <<<'int main(void) { return 0; }'
+  if python3 "$ROOT_DIR/packaging/mele/check-isa.py" incompatible >isa.log 2>&1; then
+    echo "MeLE accepted a v3 executable" >&2
+    exit 1
+  fi
+  grep -q 'require more than x86-64-v2' isa.log
+)
 # The same package must work for different accounts, including homes outside /home.
 (
   mkdir -p artifacts packaging "$tmp/package/pins"

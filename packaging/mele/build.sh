@@ -60,9 +60,11 @@ print(digest.hexdigest())'
 }
 
 mele_native_ready() {
+  native_target_matches "$OPENCV_INSTALL_PREFIX/lib/.pins-opencv-target" || return 1
   opencv_matches_required_version "$(get_local_opencv_pkgconfig_version)" || return 1
   [[ -f "$OPENCV_INSTALL_PREFIX/lib/libopencv_core.so" ]] || return 1
   if is_truthy "$INDI_ENABLE_XISF"; then
+    native_target_matches "$LIBXISF_INSTALL_PREFIX/lib/.pins-xisf-target" || return 1
     activate_local_libxisf_environment
     [[ -f "$LIBXISF_INSTALL_PREFIX/lib/libXISF.so.0" ]] && libxisf_supports_required_api
   fi

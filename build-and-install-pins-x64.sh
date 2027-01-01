@@ -590,10 +590,32 @@ activate_opencv_environment() {
   export LD_LIBRARY_PATH="$OPENCV_INSTALL_PREFIX/lib:${LD_LIBRARY_PATH:-}"
 }
 
+# The MeLE N5105 has SSE4.2 but no AVX. Pass the target at link time too.
+MELE_CPU_FLAGS=(-march=x86-64-v2 -mtune=generic)
+configure_mele_cpu() {
+  local IFS=' '
+  # -march overrides an earlier -march, but not explicit feature switches.
+  if [[ " ${CFLAGS:-} ${CXXFLAGS:-}" =~ [[:space:]]-m(avx|fma|bmi|f16c|lzcnt|movbe|xsave) ]]; then
+    fail "Remove incompatible CPU options from CFLAGS/CXXFLAGS"
+  fi
+  export CFLAGS="${CFLAGS:+$CFLAGS }${MELE_CPU_FLAGS[*]}"
+  export CXXFLAGS="${CXXFLAGS:+$CXXFLAGS }${MELE_CPU_FLAGS[*]}"
+}
+
+native_target_matches() {
+  [[ "$PINS_PROFILE" != mele ]] || [[ -f "$1" && "$(<"$1")" == "${MELE_CPU_FLAGS[0]}" ]]
+}
+
+record_native_target() {
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    printf '%s\n' "${MELE_CPU_FLAGS[0]}" | run_as_root tee "$1" >/dev/null
+  fi
+}
+
 opencv_profile_options() {
   local -n options_ref="$1"
   [[ "$PINS_PROFILE" == mele ]] || return 0
-  options_ref+=(-DCPU_BASELINE=SSE4_2 -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF
+  options_ref+=(-DCPU_BASELINE=SSE4_2 -DCPU_DISPATCH= -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF
     -DBUILD_EXAMPLES=OFF -DBUILD_opencv_python3=OFF -DBUILD_JAVA=OFF)
   # FFmpeg 8 removed APIs used by OpenCV 4.11's videoio backend.
   # Keep videoio itself for OpenCvSharp and leave INDI's dependencies intact.
@@ -637,6 +659,7 @@ build_and_install_opencv_required_version() {
   cmake --build "$opencv_build_dir" --parallel "$BUILD_JOBS"
   run_as_root cmake --install "$opencv_build_dir"
   run_as_root ldconfig
+  record_native_target "$OPENCV_INSTALL_PREFIX/lib/.pins-opencv-target"
 }
 
 ensure_opencv_required_version() {
@@ -652,7 +675,8 @@ ensure_opencv_required_version() {
     fi
   fi
 
-  if opencv_matches_required_version "$installed" && [[ "$local_pkg_ok" == "true" ]]; then
+  if opencv_matches_required_version "$installed" && [[ "$local_pkg_ok" == "true" ]] &&
+      native_target_matches "$OPENCV_INSTALL_PREFIX/lib/.pins-opencv-target"; then
     log "OpenCV version $installed already available"
     activate_opencv_environment
     return
@@ -782,6 +806,7 @@ build_and_install_libxisf() {
   cmake --build "$LIBXISF_WORKDIR/build" --parallel "$BUILD_JOBS"
   run_as_root cmake --install "$LIBXISF_WORKDIR/build"
   run_as_root ldconfig
+  record_native_target "$LIBXISF_INSTALL_PREFIX/lib/.pins-xisf-target"
 
   activate_local_libxisf_environment
 }
@@ -793,7 +818,7 @@ ensure_modern_libxisf_if_enabled() {
 
   activate_local_libxisf_environment
 
-  if libxisf_supports_required_api; then
+  if libxisf_supports_required_api && native_target_matches "$LIBXISF_INSTALL_PREFIX/lib/.pins-xisf-target"; then
     local detected_header
     detected_header="$(get_libxisf_header_candidate || true)"
     log "LibXISF API is compatible: $detected_header"
@@ -825,7 +850,7 @@ build_mele_opencvsharp() {
   if [[ ! -d "$src/.git" ]]; then
     git clone --depth 1 --branch "$version" "$OPENCVSHARP_REPO_URL" "$src"
   fi
-  cmake -S "$src/src" -B "$src/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  cmake --fresh -S "$src/src" -B "$src/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DOpenCV_DIR="$OPENCV_INSTALL_PREFIX/lib/cmake/opencv4"
   cmake --build "$src/build" --parallel "$BUILD_JOBS"
   native="$src/build/OpenCvSharpExtern/libOpenCvSharpExtern.so"
@@ -1026,14 +1051,16 @@ build_and_install_libgpiod() {
 }
 
 build_sofa_shared() {
+  local cpu=()
+  if [[ "$PINS_PROFILE" == mele ]]; then cpu=("${MELE_CPU_FLAGS[@]}"); fi
   local sources=(./*.c)
   printf '%s\0' "${sources[@]}" | grep -zvxF './t_sofa_c.c' |
-    xargs -0 -P "$BUILD_JOBS" -n 1 gcc -std=gnu17 -fPIC -O2 -c
+    xargs -0 -P "$BUILD_JOBS" -n 1 gcc "${cpu[@]}" -std=gnu17 -fPIC -O2 -c
   local objects=() src
   for src in "${sources[@]}"; do
     [[ "$src" == ./t_sofa_c.c ]] || objects+=("${src%.c}.o")
   done
-  gcc -shared -o libsofa_c.so "${objects[@]}" -lm
+  gcc "${cpu[@]}" -shared -o libsofa_c.so "${objects[@]}" -lm
 }
 
 build_astronomy_assets() {
@@ -1046,7 +1073,11 @@ build_astronomy_assets() {
   # Rebuild NOVAS and sync generated files into the runtime-specific external layout.
   pushd "NOVAS31" >/dev/null
   make clean || true
-  make
+  if [[ "$PINS_PROFILE" == mele ]]; then
+    (IFS=' '; make CC="gcc ${MELE_CPU_FLAGS[*]}")
+  else
+    make
+  fi
   popd >/dev/null
 
   mkdir -p "$runtime_dir/NOVAS"
@@ -2363,9 +2394,10 @@ configure_profile() {
       [[ "$TARGET_RUNTIME" == linux-x64 && "$DEB_ARCH" == amd64 && "$(dpkg --print-architecture)" == amd64 ]] ||
         fail "MeLE requires linux-x64 on amd64"
       [[ "$EUID" != 0 && "$TARGET_USER" == "$(id -un)" ]] || fail "Run as the target login user with sudo access"
-      [[ -d /run/systemd/system ]] || fail "MeLE requires a running systemd"
+      [[ "${1:-}" == package-only || -d /run/systemd/system ]] || fail "MeLE requires a running systemd"
       BUILD_JOBS="${BUILD_JOBS:-2}"
       export UseSystemOpenCvSharp=true
+      configure_mele_cpu
       SETUP_RUNTIME_PREREQS=false
       ;;
     *) fail "PINS_PROFILE must be full or mele" ;;

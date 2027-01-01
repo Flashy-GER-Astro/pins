@@ -71,7 +71,16 @@ jobs:
           bash packaging/mele/check-build.sh
       - name: Build and package
         working-directory: source
-        run: bash packaging/mele/distribution/bundle.sh
+        run: |
+          if [[ "${{ matrix.ubuntu }}" == 26.04 ]]; then
+            # The hosted 26.04 image can prefer amd64v3 packages, including
+            # compiler startup objects. Build against the standard amd64 image.
+            docker run --rm --platform linux/amd64 -e TAG -e GITHUB_SHA \
+              -v "$PWD:/source" -w /source ubuntu:26.04 \
+              bash packaging/mele/distribution/container-build.sh
+          else
+            bash packaging/mele/distribution/bundle.sh
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: mele-ubuntu${{ matrix.ubuntu }}

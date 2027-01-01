@@ -22,7 +22,7 @@ build_mele_drivers() {
     if [[ "$component" == libqhy ]]; then
       firmware=(-DINDI_INSTALL_FIRMWARE=OFF)
     fi
-    cmake -S "$src/$component" -B "$work/$component" -G Ninja \
+    cmake --fresh -S "$src/$component" -B "$work/$component" -G Ninja \
       -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib \
       -DINDI_INSTALL_UDEV_RULES=OFF "${firmware[@]}"
     cmake --build "$work/$component" --parallel "$BUILD_JOBS"
@@ -71,7 +71,7 @@ package_mele_drivers() {
     cd "$fx" || exit 1
     autoreconf -fi
     ./configure
-    gcc -std=gnu17 -O2 -I. -I/usr/include/libusb-1.0 examples/{ezusb,fxload}.c -o "$private/fxload" -lusb-1.0
+    gcc "${MELE_CPU_FLAGS[@]}" -std=gnu17 -O2 -I. -I/usr/include/libusb-1.0 examples/{ezusb,fxload}.c -o "$private/fxload" -lusb-1.0
   )
   cp "$fx"/examples/{fxload.c,ezusb.c,ezusb.h} "$docs/"
   cp "$src/LICENSE" "$docs/"

@@ -62,6 +62,7 @@ jobs:
 
     - name: Prepare Linux astronomy libraries and ephemeris
       env:
+        PINS_PROFILE: mele
         BUILD_JOBS: '2'
       run: |
         source ./build-and-install-pins-x64.sh

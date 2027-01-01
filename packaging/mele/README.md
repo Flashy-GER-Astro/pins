@@ -6,6 +6,23 @@ If you have the matching archive, use the [English](distribution/INSTALL_EN.md) 
 
 OpenCV 4.11 on Ubuntu 26.04 omits the FFmpeg video backend because FFmpeg 8 removed APIs it uses. Plugins that require this backend may be affected. OpenCV videoio and the INDI camera drivers remain enabled.
 
+### CPU compatibility
+
+The Celeron N5105 supports x86-64-v2 and lacks AVX. Avoid the Ubuntu 26.04
+archive from `v1.1.0-x64` on this CPU. Its SOFA library can crash PINS with
+`SIGILL`, and its INDI executables require x86-64-v3.
+
+MeLE source builds target x86-64-v2 and rebuild OpenCV and LibXISF once if
+their CPU target is unknown. Use standard amd64 build dependencies. The
+26.04 release job uses a stock Ubuntu container to avoid the runner's
+amd64v3 packages. Package installation still runs on a systemd host.
+
+The release build extracts the generated DEBs into a temporary directory.
+`check-isa.py` rejects explicit v3/v4 requirements. Since shared libraries
+can omit ISA notes, `check-cpu.sh` also runs fxload, the CCD simulator and
+native SOFA, NOVAS and OpenCvSharp calls with QEMU's Nehalem CPU model.
+These checks do not cover every code path in proprietary camera SDKs.
+
 [Step-by-step installation and hardware test guide (English)](fieldtest.md) · [Deutsche Anleitung](Feldtest_DE.md)
 
 If the D20 download is slow, set `export MELE_D20_DEB=/absolute/path/to/d20_star_database.deb` before installation. The installer checks the file against the pinned SHA256 digest.
