@@ -11,7 +11,7 @@ This document describes how to build the PINS Debian package manually for Raspbe
 
 ## Ubuntu 24.04 or 26.04 x64 (`amd64`) automated build
 
-For a prebuilt archive follow the [English](packaging/mele/distribution/INSTALL_EN.md) or [German](packaging/mele/distribution/INSTALL_DE.md) installation guide. Otherwise build from source below. See the [MeLE notes](packaging/mele/README.md) for the OpenCV 4.11 video backend limitation and hardware test status.
+For a prebuilt archive follow the [English](packaging/mele/distribution/INSTALL_EN.md) or [German](packaging/mele/distribution/INSTALL_DE.md) installation guide. Otherwise build from source below. See the [Mini-PC notes](packaging/mele/README.md) for the OpenCV 4.11 video backend limitation and hardware test status.
 
 The [archive builder](packaging/mele/distribution/bundle.sh) uses the build host's Ubuntu release. Build each archive on its matching clean amd64 system. A 24.04 archive cannot be used on 26.04. Each archive contains nine application and INDI packages plus `pins-mele-native`, which provides OpenCV and LibXISF under `/opt/pins-native/lib`. Copying only the nine DEBs from a source build omits these libraries.
 
@@ -21,15 +21,17 @@ The [x64 workflow](.github/workflows/release-mele-x64.yml) runs when a tag match
 
 GitHub builds the two archives in parallel and tests each on a fresh runner of the matching Ubuntu release. Both installations must pass before the workflow creates a single draft. The draft includes the two archives, `INSTALL_DE.md`, `INSTALL_EN.md` and a shared `SHA256SUMS`. A moved tag, conflicting guides or an existing draft or release stops the release step. Review the draft and publish it manually. A failed upload may leave a partial draft, so inspect existing assets before retrying.
 
+For `v1.2.0-x64`, the workflow prepares **P.I.N.S for Mini-PCs x64 - Beta 1** as a pre-release draft using the [English release notes](packaging/mele/BETA_1.md) from the tagged commit. Review both commit IDs, the assets and the pre-release setting before publishing manually.
+
 ### Local builds
 
-The installer reads `/etc/os-release` automatically, including on point releases such as 26.04.1. Build on the target Ubuntu release because the MeLE packages depend on its Python and native libraries. Switching releases invalidates the package cache. Both profiles use the SDK specified in `global.json`, installing it in `~/.dotnet` if needed.
+The installer reads `/etc/os-release` automatically, including on point releases such as 26.04.1. Build on the target Ubuntu release because the Mini-PC packages depend on its Python and native libraries. Switching releases invalidates the package cache. Both profiles use the SDK specified in `global.json`, installing it in `~/.dotnet` if needed.
 
 For Ubuntu 24.04 or 26.04 `amd64` systems, use [`build-and-install-pins-x64.sh`](build-and-install-pins-x64.sh) with `PINS_PROFILE`:
 
-- **`PINS_PROFILE=mele bash build-and-install-pins-x64.sh`** — Recommended profile for Ubuntu Server 24.04 or 26.04 `amd64` mini PCs (such as the MeLE Quieter 3Q, Celeron N5105, 8 GB RAM). Builds OpenCV 4.11.0 (`SSE4_2`), LibXISF, `libOpenCvSharpExtern.so`, SOFA/NOVAS, `pins`, `pins-mele-system`, `ninaAPI`, `Touch-N-Stars`, INDI Core `2.1.9`, and `pins-mele-indi` (selected `indi-3rdparty` `v2.1.9` drivers, 13 native camera SDKs under `/usr/lib/pins-indi`, private FX3-capable `fxload`, and udev rules), installs all packages and the ASTAP D20 star catalogue, and runs service and driver verification.
-  - [MeLE Ubuntu 24.04 or 26.04 x64 quick reference](packaging/mele/README.md)
-  - [MeLE step-by-step installation and hardware test guide (English)](packaging/mele/fieldtest.md) · [Deutsche Anleitung](packaging/mele/Feldtest_DE.md)
+- **`PINS_PROFILE=mele bash build-and-install-pins-x64.sh`** — Recommended profile for Ubuntu Server 24.04 or 26.04 `amd64` Mini-PCs with Intel or AMD x86-64-v2 processors. Builds OpenCV 4.11.0 (`SSE4_2`), LibXISF, `libOpenCvSharpExtern.so`, SOFA/NOVAS, `pins`, `pins-mele-system`, `ninaAPI`, `Touch-N-Stars`, INDI Core `2.1.9`, and `pins-mele-indi` (selected `indi-3rdparty` `v2.1.9` drivers, 13 native camera SDKs under `/usr/lib/pins-indi`, private FX3-capable `fxload`, and udev rules), installs all packages and the ASTAP D20 star catalogue, and runs service and driver verification.
+  - [Mini-PC Ubuntu 24.04 or 26.04 x64 quick reference](packaging/mele/README.md)
+  - [Mini-PC step-by-step installation and hardware test guide (English)](packaging/mele/fieldtest.md) · [Deutsche Anleitung](packaging/mele/Feldtest_DE.md)
 - **`PINS_PROFILE=full bash build-and-install-pins-x64.sh`** — Full x64 build profile (default when `PINS_PROFILE` is unset), including additional plugins, `pinsdaemon`, `WandererETASDK`, and PHD2.
 
 ---

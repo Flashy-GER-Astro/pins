@@ -1,18 +1,22 @@
-# Fieldtest – PINS on the MeLE Quieter 3Q
+# Field test – P.I.N.S for Mini-PCs x64
 
 [Deutsche Version](Feldtest_DE.md) · [Quick reference](README.md)
 
-For the Celeron N5105 with 8 GB RAM and Ubuntu Server 24.04 or 26.04 LTS (`amd64`).
+Use Ubuntu Server 24.04 or 26.04 LTS (`amd64`) on an Intel or AMD Mini-PC with x86-64-v2 support.
+
+- **Minimum performance target** — Intel Celeron N5105 or equivalent.
+- **Recommended** — Intel N100 or faster, or a comparable AMD processor.
+
 This guide starts from an installed Ubuntu system. For initial setup, connect
 Ethernet with internet access, a monitor, and a keyboard. Leave astronomy
 accessories unplugged at first. Keep a smartphone or laptop on the same
-network ready. All tests below are still open on the MeLE hardware.
+network ready. All tests below are still open on the Mini-PC hardware.
 
 After step 2, if you have a PINS archive for your Ubuntu release, follow the
 [archive installation guide](distribution/INSTALL_EN.md) and continue at step 5.
 Otherwise use steps 3 and 4 to build from source.
 
-## 1. Prepare Ubuntu – on the MeLE console
+## 1. Prepare Ubuntu – on the Mini-PC console
 
 Use a regular user account with `sudo` privileges that should also own the
 captured images. Back up any existing profiles, images, and network files
@@ -39,7 +43,7 @@ Expected: Ubuntu 24.04 or 26.04.x, `amd64`, and a non-root user. Reserve at leas
 with `BUILD_JOBS=1`. Note your username, LAN IP, and SSH fingerprint. Work
 only on a trusted local network and do not forward ports to the internet.
 
-## 2. Sign in on the MeLE
+## 2. Sign in on the Mini-PC
 
 Continue directly at Step 3 on the local console, or connect via SSH from
 Windows PowerShell. Adjust the username and IP address. On first connect,
@@ -49,7 +53,7 @@ compare the SSH host fingerprint with the one noted in Step 1.
 ssh username@ipadress
 ```
 
-All remaining shell commands run in Bash on the MeLE.
+All remaining shell commands run in Bash on the Mini-PC.
 
 ## 3. Clone PINS from GitHub
 
@@ -141,10 +145,10 @@ helpers (`mele_source_hash` and the `sudo` refresh loop) without network,
 package installation, or a `sudo` ticket.
 
 On a smartphone in the LAN, open `http://192.168.1.50:5000` (using the actual
-MeLE IP). Touch-N-Stars must load the equipment view. Before field testing,
+Mini-PC IP). Touch-N-Stars must load the equipment view. Before field testing,
 verify time, time zone, and site coordinates in the profile. With
 `pins-mele-system` 1.0.9, change the region in the wizard over Ethernet
-and unlock it with the admin code in the browser. With scanning off select
+and enter the admin code if protection is enabled. With scanning off select
 **Field hotspot**, save a password and join PINS-MeLE from a second device.
 Switch back to **Automatic fallback** over Ethernet. The LAN page must
 remain reachable even with Wi-Fi disconnected. After reboot check `iw reg get`, `timedatectl`, `locale`
@@ -152,12 +156,12 @@ and the local keyboard. The SSH client's keyboard is unaffected.
 
 With `pins-mele-system` 1.0.13, sync the clock under **PINS → System** and
 check the time, time zone and NTP status with `timedatectl`. In expert mode
-enable 2 GiB of MeLE swap and verify it with `swapon --show`.
+enable 2 GiB of PINS swap and verify it with `swapon --show`.
 
 With no active capture, secure the equipment and use **Restart** in
-Touch-N-Stars with the MeLE admin code. SSH will disconnect. After the reboot,
+Touch-N-Stars (enter the admin code if prompted). SSH will disconnect. After the reboot,
 repeat the service checks and browser load without starting any service
-manually. Verify that MeLE swap is still active, then disable it. Test
+manually. Verify that PINS swap is still active, then disable it. Test
 **Shut down** the same way before field use. The console also supports
 `sudo reboot` and `sudo poweroff`.
 
@@ -327,7 +331,7 @@ ip -4 addr show dev wlp2s0
 
 3. Connect a smartphone to **PINS-MeLE** (keep the password private and stay
    connected without internet). The phone must receive an IP address. Open the
-   MeLE IPv4 address (without prefix length) on port `5000` and test a capture.
+   Mini-PC IPv4 address (without prefix length) on port `5000` and test a capture.
 4. For the automatic fallback test, stop the manual hotspot and enable the
    timer:
 
@@ -399,7 +403,7 @@ Correlate timestamps with the test window and evaluate intentional unplugs
 separately. Finally park the mount, warm up any cooled camera per the
 manufacturer's instructions, disconnect devices, and run `sudo poweroff`. Only
 remove power after full shutdown. Power back on and repeat Step 5. Automatic
-power-on after power loss depends on the MeLE firmware configuration.
+power-on after power loss depends on the Mini-PC firmware configuration.
 
 ## Acceptance checklist
 
@@ -419,4 +423,4 @@ or Not tested. Never include passwords or API tokens in shared logs.
 | Stress test | open | Frames, temperature range, USB resets, restarts |
 
 Only move to field deployment after all required components pass. See the
-[quick reference](README.md) for additional MeLE operational commands.
+[quick reference](README.md) for additional Mini-PC operational commands.

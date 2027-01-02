@@ -1,8 +1,13 @@
-# PINS on Ubuntu Server 24.04 or 26.04 LTS (amd64)
+# P.I.N.S for Mini-PCs x64 on Ubuntu Server 24.04 or 26.04 LTS (amd64)
 
-Use standard amd64 on the MeLE Quieter 3Q with Intel N5105. Setup requires systemd, a regular sudo-enabled account and Internet access for Ubuntu packages and the ASTAP D20 catalogue. It installs services, USB rules and network packages. Back up profiles and images first. Keep Ethernet and a local console available.
+Use Ubuntu Server 24.04 or 26.04 LTS (`amd64`) on an Intel or AMD Mini-PC with x86-64-v2 support.
 
-Follow these steps in Bash on the MeLE for either Ubuntu version. Public downloads require no GitHub account.
+- **Minimum performance target** — Intel Celeron N5105 or equivalent.
+- **Recommended** — Intel N100 or faster, or a comparable AMD processor.
+
+Setup requires systemd, a regular sudo-enabled account and Internet access for Ubuntu packages and the ASTAP D20 catalogue. It installs services, USB rules and network packages. Back up profiles and images first. Keep Ethernet and a local console available.
+
+Follow these steps in Bash on the Mini-PC for either Ubuntu version. Public downloads require no GitHub account.
 
 ## 1. Prepare Ubuntu
 
@@ -16,12 +21,14 @@ sudo apt install -y curl
 
 Check for Ubuntu 24.04.x or 26.04.x, `amd64` and a user other than `root`. Use the same account for upgrades. Stop on any error.
 
+For Beta 1, use INSTALL_EN.md from the release assets. The repository template points to an older version without the new browser features.
+
 ## 2. Download the archive and checksums
 
 The block selects the archive for your installed Ubuntu version. For another [release](https://github.com/Flashy-GER-Astro/pins/releases), change `tag`. Run steps 2 through 4 in the same terminal.
 
 ```bash
-tag=v1.1.0-x64
+tag=v1.1.2-x64
 . /etc/os-release
 archive="pins-${tag#v}-ubuntu${VERSION_ID}-amd64.tar.gz"
 url="https://github.com/Flashy-GER-Astro/pins/releases/download/$tag"
@@ -85,11 +92,11 @@ systemctl is-active pins sysupdate-api
 hostname -I
 ```
 
-Both services should report `active`. On the local network open `http://<MeLE-LAN-IP>:5000/`, for example `http://192.168.1.50:5000/`.
+Both services should report `active`. On the local network open `http://<LAN-IP>:5000/`, for example `http://192.168.1.50:5000/`.
 
 ### Region, Wi-Fi and hotspot in the browser
 
-Use **Higher security** early in the setup assistant to choose whether MeLE changes require an admin code. You can change this under **Settings → System → Admin code protection**. The browser shows the code once when you turn protection on. Turning it off requires the current code. Recover it locally with `sudo pins-mele admin-code`. Reload the page after upgrading.
+Admin code protection starts off on fresh installations. Upgrades preserve the existing setting. Use **Higher security** early in the setup assistant to choose whether system changes require an admin code. You can change this under **Settings → System → Admin code protection**. The browser shows the code once when you turn protection on. Turning it off requires the current code. Recover it locally with `sudo pins-mele admin-code`. Reload the page after upgrading.
 
 Stay on Ethernet. Use an isolated, trusted network because HTTP transmits the code and Wi-Fi passwords in clear text. With protection on, browser approval lasts up to 15 minutes for this device or until you reload the page.
 
@@ -101,7 +108,7 @@ Stay on Ethernet. Use an isolated, trusted network because HTTP transmits the co
 ### Select INDI devices
 
 Select an available driver in the wizard or choose a simulator for testing.
-To enable additional drivers, search by manufacturer and enter the MeLE admin
+To enable additional drivers, search by manufacturer and enter the admin
 code if protection is on. Atik and Starlight Xpress each enable both camera and filter wheel drivers.
 Bee Focuser, Bresser EXOS-2 and Celestron AUX are also included offline.
 Choose the driver from the refreshed list. Flat panels use the existing INDI
@@ -109,20 +116,26 @@ drivers. The list shows available drivers even when no device is connected.
 
 ### ASTAP star databases
 
-**Star map** and the plate solver settings show the detected catalogs. D20 is included in a standard installation. Enter the focal length, pixel size and sensor dimensions in the profile for a recommendation. To install a missing or incomplete catalog, select it and enter the admin code if protection is on. The MeLE needs internet access and the indicated free space. You can continue to the next step while installation runs.
+**Star map** and the plate solver settings show the detected catalogs. D20 is included in a standard installation. Enter the focal length, pixel size and sensor dimensions in the profile for a recommendation. To install a missing or incomplete catalog, select it and enter the admin code if protection is on. The Mini-PC needs internet access and the indicated free space. You can continue to the next step while installation runs.
+
+### Guiding and system controls
+
+The wizard prefers Internal Guider. Add a dither instruction or trigger to your sequence to use dithering. PHD2 is optional and runs separately. Under **PINS → System**, sync the clock from your browser or adjust swap in expert mode. Finish captures and park the mount before restarting or shutting down.
 
 ### Update PINS
 
+Choose **Pre-Release** for beta builds. For source installations and older packages without a recorded release tag, install a current matching archive once using steps 2 through 4.
+
 In the wizard or **PINS → Upgrade**, choose **Stable** or **Pre-Release**.
 The updater shows the archive matching Ubuntu. Stop active captures and
-sequences before starting the update and authorize it with the MeLE admin
+sequences before starting the update and authorize it with the admin
 code if protection is on. The installation log reappears after reconnecting. Choose **Manual**
 to install over SSH. For the full log on failure, run
 `sudo journalctl -u pins-mele-update.service`.
 
 ## 6. Test automatic startup
 
-When no capture is running, reboot the MeLE. This disconnects SSH.
+When no capture is running, reboot the Mini-PC. This disconnects SSH.
 
 ```bash
 sudo reboot

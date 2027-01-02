@@ -1,19 +1,23 @@
-# Feldtest – PINS auf dem MeLE Quieter 3Q
+# Feldtest – P.I.N.S auf x64-Mini-PCs
 
 [English guide](fieldtest.md)
 
-Für den Celeron N5105 mit 8 GB RAM und Ubuntu Server 24.04 oder 26.04 LTS (amd64).
+Verwende Ubuntu Server 24.04 oder 26.04 LTS (`amd64`) auf einem Mini-PC mit Intel- oder AMD-Prozessor und x86-64-v2-Unterstützung.
+
+- **Mindestleistung** – Intel Celeron N5105 oder vergleichbar.
+- **Empfohlen** – Intel N100 oder schneller bzw. ein vergleichbarer AMD-Prozessor.
+
 Die Anleitung beginnt mit einem installierten Ubuntu. Für die Ersteinrichtung
 LAN mit Internet, Monitor und Tastatur anschließen. Astrozubehör zunächst
 abgezogen lassen. Ein Smartphone oder Notebook im selben Netz bereithalten.
-Alle Tests unten sind auf dem MeLE noch offen.
+Alle Tests unten sind auf dem Mini-PC noch offen.
 
 **Installation aus einem Archiv** ist nach Schritt 2 möglich, wenn ein passendes
 PINS-Archiv für deine Ubuntu-Version vorliegt. Folge der
 [Archiv-Anleitung](distribution/INSTALL_DE.md) und fahre mit Schritt 5 fort.
 Ohne passendes Archiv führen die Schritte 3 und 4 durch den Quellbuild.
 
-## 1. Ubuntu vorbereiten – an der Konsole des MeLE
+## 1. Ubuntu vorbereiten – an der Konsole des Mini-PCs
 
 Ein normales Benutzerkonto mit sudo-Rechten verwenden, das später auch die
 Aufnahmen besitzen soll. Vorher vorhandene Profile, Bilder und Netzwerkdateien
@@ -40,7 +44,7 @@ Bei 8 GB RAM sind 2–4 GB Swap als Reserve sinnvoll. Bei wenig Speicher
 mit `BUILD_JOBS=1` starten. Benutzer, LAN-IP und SSH-Fingerabdruck notieren. Nur im vertrauenswürdigen
 lokalen Netz arbeiten. Keine Ports ins Internet weiterleiten.
 
-## 2. Auf dem MeLE anmelden
+## 2. Auf dem Mini-PC anmelden
 
 Direkt an der Konsole mit Schritt 3 fortfahren oder von Windows aus in
 PowerShell per SSH anmelden. Benutzer und IP-Adresse anpassen. Beim ersten
@@ -50,7 +54,7 @@ Verbindungsaufbau den SSH-Fingerabdruck mit dem aus Schritt 1 vergleichen.
 ssh username@IP-Adresse
 ```
 
-Alle weiteren Shell-Befehle laufen auf dem MeLE in Bash.
+Alle weiteren Shell-Befehle laufen auf dem Mini-PC in Bash.
 
 ## 3. PINS von GitHub klonen
 
@@ -134,9 +138,9 @@ Dreimal „active“, im JSON „ok“ und eine erfolgreiche Prüfung mit
 lokal die Build-Helfer (`mele_source_hash` und `sudo`-Refresh-Schleife) ohne
 Netzwerk, Paketinstallation oder `sudo`-Ticket.
 Am Smartphone im LAN etwa `http://192.168.1.50:5000` mit der tatsächlichen
-MeLE-IP öffnen. Touch-N-Stars muss die Geräteansicht laden. Vor dem Feldtest
+Mini-PC-IP öffnen. Touch-N-Stars muss die Geräteansicht laden. Vor dem Feldtest
 Uhrzeit, Zeitzone und Standort im Profil kontrollieren. Ab `pins-mele-system`
-1.0.9 im Assistenten über LAN die Region ändern und mit dem Admin-Code
+1.0.9 im Assistenten über LAN die Region ändern und bei aktiviertem Schutz mit dem Admin-Code
 im Browser freigeben. Bei ausgeschalteter WLAN-Suche **Field hotspot**
 wählen, Kennwort speichern und die Verbindung zu PINS-MeLE mit einem
 zweiten Gerät prüfen. Über LAN auf **Automatic fallback** zurückschalten.
@@ -146,12 +150,12 @@ Tastatur prüfen. Die Tastatur des SSH-Clients bleibt unverändert.
 
 Ab `pins-mele-system` 1.0.13 unter **PINS → System** den manuellen Zeitabgleich
 freigeben und danach Uhrzeit, Zeitzone und NTP-Status mit `timedatectl` prüfen.
-Im Expertenmodus 2 GiB MeLE-Swap aktivieren und mit `swapon --show` kontrollieren.
+Im Expertenmodus 2 GiB PINS-Swap aktivieren und mit `swapon --show` kontrollieren.
 
 Ohne laufende Aufnahme die Ausrüstung sichern, in Touch-N-Stars **Neustart**
-wählen und mit dem MeLE-Admin-Code freigeben. Die SSH-Verbindung endet.
+wählen und bei aktiviertem Schutz mit dem Admin-Code freigeben. Die SSH-Verbindung endet.
 Nach dem Start Dienstprüfung und Browseraufruf ohne manuellen Dienststart
-wiederholen. Prüfen, ob der MeLE-Swap weiterhin aktiv ist, und ihn wieder
+wiederholen. Prüfen, ob der PINS-Swap weiterhin aktiv ist, und ihn wieder
 deaktivieren. Vor dem Feldeinsatz **Herunterfahren** auf dieselbe Weise
 testen. An der Konsole stehen weiterhin `sudo reboot` und `sudo poweroff` bereit.
 
@@ -208,7 +212,7 @@ und für echte Geräte ein separates Profil verwenden.
 PHD2 ist optional. Bei Bedarf PHD2 separat in einer grafischen Sitzung
 starten und dort den Server aktivieren. In Touch-N-Stars unter **Ausrüstung
 → Guider** PHD2 auswählen und Host und Port einstellen. Die
-[MeLE-Anleitung](README.md#guiding-and-dithering) beschreibt die Einrichtung.
+[Mini-PC-Anleitung](README.md#guiding-and-dithering) beschreibt die Einrichtung.
 
 ## 7. USB und echte Geräte einzeln testen
 
@@ -323,7 +327,7 @@ ip -4 addr show dev wlp2s0
 
 3. Smartphone mit **PINS-MeLE** verbinden. Passwort privat halten. Auch ohne
    Internet verbunden bleiben. Das Smartphone muss eine IP erhalten. Die
-   angezeigte IPv4-Adresse des MeLE ohne Präfix mit Port 5000 aufrufen und
+   angezeigte IPv4-Adresse des Mini-PCs ohne Präfix mit Port 5000 aufrufen und
    eine Aufnahme testen.
 4. Für den automatischen Test den manuellen Hotspot beenden und den Timer
    aktivieren.
@@ -397,7 +401,7 @@ getrennt bewerten. Abschließend Montierung parken, gekühlte Kamera nach
 Herstellervorgabe aufwärmen, Geräte trennen und mit `sudo poweroff` sauber
 herunterfahren. Erst nach vollständigem Ausschalten die Versorgung trennen.
 Wieder einschalten und Schritt 5 wiederholen. Automatisches Einschalten bei
-Spannungsrückkehr hängt von der Firmware-Konfiguration des MeLE ab.
+Spannungsrückkehr hängt von der Firmware-Konfiguration des Mini-PCs ab.
 
 ## Abnahmeprotokoll
 
@@ -418,4 +422,4 @@ nicht getestet eintragen. Keine Passwörter oder API-Tokens in Logs weitergeben.
 
 Erst nach erfolgreichem Test der tatsächlich benötigten Komponenten zum
 Feldeinsatz übergehen. Die [Kurzreferenz](README.md) enthält weitere
-Betriebsbefehle für das MeLE-Profil.
+Betriebsbefehle für das Mini-PC-Profil.

@@ -168,7 +168,19 @@ jobs:
             echo "Release or draft already exists for $TAG" >&2
             exit 1
           fi
-          gh release create "$TAG" --verify-tag --draft \
-            --title "PINS $TAG · Ubuntu 24.04 and 26.04 LTS amd64" \
-            --notes "MeLE Quieter 3Q. Download the archive matching your Ubuntu release and SHA256SUMS. See INSTALL_DE.md or INSTALL_EN.md. Source $SOURCE. Packaging $GITHUB_SHA. Hardware test pending." \
+          title="P.I.N.S for Mini-PCs x64 - $TAG"
+          flags=()
+          if [[ "$TAG" == v1.2.0-x64 ]]; then
+            gh api -H 'Accept: application/vnd.github.raw+json' \
+              "repos/$GH_REPO/contents/packaging/mele/BETA_1.md?ref=$SOURCE" > ../beta.md
+            grep -Fxq '# P.I.N.S for Mini-PCs x64 - Beta 1' ../beta.md
+            title="P.I.N.S for Mini-PCs x64 - Beta 1"
+            tail -n +3 ../beta.md > ../notes.md
+            flags+=(--prerelease)
+          else
+            echo "Intel and AMD Mini-PCs running Ubuntu Server 24.04 or 26.04 LTS (amd64). Download the archive matching your Ubuntu release and SHA256SUMS. See INSTALL_DE.md or INSTALL_EN.md. Hardware test pending." > ../notes.md
+          fi
+          printf '\nSource `%s` · Packaging `%s`\n' "$SOURCE" "$GITHUB_SHA" >> ../notes.md
+          gh release create "$TAG" --verify-tag --draft "${flags[@]}" \
+            --title "$title" --notes-file ../notes.md \
             pins-*.tar.gz SHA256SUMS INSTALL_DE.md INSTALL_EN.md

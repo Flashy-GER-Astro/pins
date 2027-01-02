@@ -1,6 +1,13 @@
-# MeLE Quieter 3Q on Ubuntu Server 24.04 or 26.04 amd64
+# P.I.N.S for Mini-PCs x64 on Ubuntu Server 24.04 or 26.04 amd64
 
-Use standard amd64 on the N5105. Ubuntu 24.04.5 and 26.04.1 passed WSL tests for installation, upgrade, restart, removal, reinstallation and simulator capture. Physical USB devices, networking, cooling and cold boot still need verification on the MeLE.
+Use Ubuntu Server 24.04 or 26.04 LTS (`amd64`) on an Intel or AMD Mini-PC with x86-64-v2 support.
+
+- **Minimum performance target** — Intel Celeron N5105 or equivalent.
+- **Recommended** — Intel N100 or faster, or a comparable AMD processor.
+
+The MeLE Quieter 3Q with an N5105 and 8 GB RAM is an example of a minimum configuration. The profile name `mele`, package names and hotspot name `PINS-MeLE` apply across vendors.
+
+Ubuntu 24.04.5 and 26.04.1 passed WSL tests for installation, upgrade, restart, removal, reinstallation and simulator capture. Physical USB devices, networking, cooling and cold boot still need verification on the Mini-PC.
 
 If you have the matching archive, use the [English](distribution/INSTALL_EN.md) or [German](distribution/INSTALL_DE.md) installer guide. The installer checks the Ubuntu release and package checksums before invoking sudo. Use the same login for upgrades. Normal package removal preserves user profiles, images and local configuration.
 
@@ -12,7 +19,7 @@ The Celeron N5105 supports x86-64-v2 and lacks AVX. Avoid the Ubuntu 26.04
 archive from `v1.1.0-x64` on this CPU. Its SOFA library can crash PINS with
 `SIGILL`, and its INDI executables require x86-64-v3.
 
-MeLE source builds target x86-64-v2 and rebuild OpenCV and LibXISF once if
+Mini-PC source builds target x86-64-v2 and rebuild OpenCV and LibXISF once if
 their CPU target is unknown. Use standard amd64 build dependencies. The
 26.04 release job uses a stock Ubuntu container to avoid the runner's
 amd64v3 packages. Package installation still runs on a systemd host.
@@ -26,6 +33,8 @@ These checks do not cover every code path in proprietary camera SDKs.
 [Step-by-step installation and hardware test guide (English)](fieldtest.md) · [Deutsche Anleitung](Feldtest_DE.md)
 
 If the D20 download is slow, set `export MELE_D20_DEB=/absolute/path/to/d20_star_database.deb` before installation. The installer checks the file against the pinned SHA256 digest.
+
+See the [Beta 1 release notes](BETA_1.md) for highlights, upgrade instructions and known limitations.
 
 ## Build from source
 
@@ -53,16 +62,15 @@ Common build options:
 
 Open Touch-N-Stars on port 5000. The backend, ninaAPI and system status service
 use 4782, 1888 and 8000 respectively. Use a trusted local network. The frontend
-uses a shared device token. New installations can enable the device-specific
-admin code in the **Higher security** wizard step or under **Settings → System**.
+uses a shared device token. On fresh installations admin code protection is off by default. Enable it in the **Higher security** wizard step or under **Settings → System**.
 The browser shows the code when protection is enabled. Turning protection off
 requires the code. Upgraded installations keep their existing protection.
 The unprivileged API checks its systemd credential and forwards changes over
 a group-restricted Unix socket. The settings helper checks the policy again
 and serializes changes. Older clients can still use the interactive approval
-commands. Only the MeLE build applies
+commands. Only the Mini-PC build applies
 `frontend.patch` to the pinned Touch-N-Stars revision before the Vue build.
-MeLE archive installations use the [GitHub updater](#github-release-updates).
+Mini-PC archive installations use the [GitHub updater](#github-release-updates).
 Source installations can be updated by rerunning the build. An existing Pi
 daemon conflicts with this package and requires separate removal.
 
@@ -119,19 +127,19 @@ sudo pins-mele hotspot-off
 
 With `pins-mele-system` 1.0.13 and the matching Touch-N-Stars build:
 
-- Under **PINS → System**, **Sync now** sets the MeLE clock to the browser
+- Under **PINS → System**, **Sync now** sets the Mini-PC clock to the browser
   device's time. Ubuntu keeps its configured time zone and returns to the
   previous NTP mode. Mount time synchronization has its own profile switch.
-- The expert System tab can add a 2, 4 or 8 GiB MeLE swap file or remove it.
+- The expert System tab can add a 2, 4 or 8 GiB PINS swap file or remove it.
   The change applies immediately and survives reboot. The System tab shows
   total active swap, including Ubuntu-managed swap. Resizing needs enough
   free space to create the new file before removing the old one.
 - **Restart** and **Shut down** use the existing equipment confirmation and
-  ask for the MeLE admin code when protection is enabled. The settings service acknowledges the request before
+  ask for the admin code when protection is enabled. The settings service acknowledges the request before
   systemd performs it. Finish captures and park equipment first. SSH and
   the local console also support `sudo reboot` and `sudo poweroff`.
 
-The MeLE reports CPU temperature through Linux sensors. Raspberry Pi firmware
+The Mini-PC reports CPU temperature through Linux sensors. Raspberry Pi firmware
 voltage and throttling indicators apply to the Pi hardware.
 
 ## Images
@@ -156,13 +164,13 @@ checksum. Set existing profiles to `/usr/bin/astap_cli` if needed.
 
 ### Star databases in Touch-N-Stars
 
-With `pins-mele-system` 1.0.10 and the matching MeLE frontend, wizard step
+With `pins-mele-system` 1.0.10 and the matching Mini-PC frontend, wizard step
 16 and the ASTAP plate solver settings share the same inventory. It checks
 the expected filenames, readable non-empty files (including symlink targets)
 and aggregate tile size of each pinned Linux release. This is a completeness
 check, not a byte-by-byte integrity check of already installed files.
 
-The installer and the wizard share `astap.py`. The MeLE build applies
+The installer and the wizard share `astap.py`. The Mini-PC build applies
 `astap.patch` only to its pinned Vue checkout. It uses D20 when optics are
 unknown and the existing field-of-view calculation otherwise. See the
 [ASTAP database guide](https://www.hnsky.org/astap.htm) for field coverage.
@@ -187,7 +195,7 @@ package from pinned `indi-3rdparty` `v2.1.9`:
 - Selected INDI drivers: `asi`, `playerone`, `svbony`, `astroasis`, `qhy`,
   `gphoto`, `eqmod`, and ToupCam-only `toupbase`.
 - Optional offline packages: Atik and Starlight Xpress (camera and wheel),
-  Bee Focuser, Bresser EXOS-2 and Celestron AUX. The MeLE build generates
+  Bee Focuser, Bresser EXOS-2 and Celestron AUX. The Mini-PC build generates
   `/usr/lib/pins-indi/drivers.json` and places the optional executables outside
   the default PATH. The settings service enables a complete package via a
   persistent link under `/var/lib/pins-mele/indi`. Only the PINS service
@@ -223,7 +231,7 @@ Enter its host and port in the guider settings (port 4400 for instance 1).
 Configure the camera and mount in PHD2 itself if using the manual camera
 option in Touch-N-Stars. For a graphical Ubuntu installation, the
 [Open PHD Guiding download page](https://openphdguiding.org/downloads/)
-links to the optional Ubuntu packages. On a headless MeLE, PHD2 can run
+links to the optional Ubuntu packages. On a headless Mini-PC, PHD2 can run
 on a separate machine with a graphical session. The extended device
 configuration functions in Touch-N-Stars require the PINS PHD2 build.
 
@@ -237,12 +245,12 @@ The setup wizard and **PINS → Upgrade** check
 for the archive matching the installed Ubuntu release and amd64. **Stable**
 checks published regular releases. **Pre-Release** checks published previews.
 **Manual** shows the local installation and opens the release page without
-checking GitHub from the MeLE. The installed Debian package version and the
+checking GitHub from the Mini-PC. The installed Debian package version and the
 release tag use different version numbers.
 
 Browser updates require a release archive that installed the release tag
 marker. For source installations and older archives without the marker,
-install a current MeLE release once using the
+install a current Mini-PC release once using the
 [Ubuntu installation guide](distribution/INSTALL_EN.md). A tagged archive
 build records its tag in the `pins` package.
 
@@ -286,7 +294,7 @@ journalctl -u sysupdate-api -u pins -n 100
   needed).
 - `check-updates.py`: offline checks for release selection, job admission,
   persistent progress and archive verification.
-- `check-system-actions.py`: offline checks for the MeLE swap file, time,
+- `check-system-actions.py`: offline checks for the PINS swap file, time,
   power action allowlist and Samba credential handling.
 
 Test Wi-Fi client association, AP mode, DHCP and CPU temperature on the
