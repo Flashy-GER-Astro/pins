@@ -12,13 +12,14 @@ from threading import Lock
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Header
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Header, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import main as upstream
 from app.auth import verify_token
 import astap
 import indi
+import protection
 import region
 import system_actions
 import updates
@@ -54,18 +55,74 @@ SETTINGS_SOCKET = "/run/pins-mele-settings.sock"
 jobs = deque(maxlen=32)
 
 
-def admin_socket(x_pins_admin: str | None = Header(default=None)):
-    # Old clients can only reach the interactive, one-shot approval sockets.
-    if x_pins_admin is None:
-        return None
+def verify_admin(code):
     directory = os.getenv("CREDENTIALS_DIRECTORY")
     key = read(Path(directory) / "admin") if directory else ""
-    if not key or not hmac.compare_digest(key.encode(), x_pins_admin.encode()):
+    if not key or not code or not hmac.compare_digest(key.encode(), code.encode()):
         raise HTTPException(403, "Invalid MeLE admin code / Ungültiger MeLE-Admin-Code")
-    return SETTINGS_SOCKET
 
 
-AdminSocket = Annotated[str | None, Depends(admin_socket)]
+def protection_enabled():
+    try:
+        return protection.enabled()
+    except OSError as exc:
+        raise HTTPException(503, "MeLE admin protection status unavailable") from exc
+
+
+def admin_socket(x_pins_admin: str | None = Header(default=None)):
+    if x_pins_admin is not None:
+        verify_admin(x_pins_admin)
+        return True
+    # None selects interactive terminal approval for legacy Wi-Fi and region clients.
+    return None if protection_enabled() else False
+
+
+AdminSocket = Annotated[bool | None, Depends(admin_socket)]
+
+
+def open_settings(payload, approved, timeout):
+    if approved is None:
+        raise HTTPException(403, "MeLE admin code required")
+    request = json.dumps({"request": payload, "adminApproved": approved}, ensure_ascii=False).encode() + b"\n"
+    if len(request) > 4096:
+        raise HTTPException(400, "Settings request is too large")
+    conn = socket.socket(socket.AF_UNIX)
+    try:
+        conn.settimeout(timeout)
+        conn.connect(SETTINGS_SOCKET)
+        conn.sendall(request)
+    except OSError as exc:
+        conn.close()
+        raise HTTPException(503, "MeLE settings service unavailable") from exc
+    return conn
+
+
+def request_settings(payload, approved, timeout, failure):
+    try:
+        with open_settings(payload, approved, timeout) as conn, conn.makefile("rb") as stream:
+            result = json.loads(stream.readline(4096))
+    except (OSError, ValueError) as exc:
+        raise HTTPException(503, "MeLE settings service unavailable") from exc
+    if result.get("status") != "success":
+        raise HTTPException(403 if result.get("status") == "denied" else 409, result.get("error", failure))
+    return result
+
+
+@app.get("/system/admin-protection", dependencies=auth)
+def admin_protection(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return {"enabled": protection_enabled()}
+
+
+@app.put("/system/admin-protection", dependencies=auth)
+def set_admin_protection(request: dict, response: Response, x_pins_admin: str | None = Header(default=None)):
+    if request.keys() != {"enabled"} or type(request["enabled"]) is not bool:
+        raise HTTPException(400, "Expected an admin protection setting")
+    enabled = request["enabled"]
+    if not enabled:
+        verify_admin(x_pins_admin)
+    response.headers["Cache-Control"] = "no-store"
+    return request_settings({"adminProtection": enabled}, not enabled, 5, "Could not change admin protection")
 
 
 def await_approval(conn, job, timeout=230):
@@ -73,27 +130,14 @@ def await_approval(conn, job, timeout=230):
         try:
             conn.settimeout(timeout)
             job.update(json.loads(conn.makefile("rb").readline(4096)))
+            if job["status"] == "denied":
+                job.update(status="failed", errorCode="ADMIN_CODE_REQUIRED")
         except (OSError, ValueError):
             job.update(status="failed", error="Confirmation interrupted. Reload settings.")
 
 
 def admin_operation(payload, admin, tasks=None):
-    if not admin:
-        raise HTTPException(403, "MeLE admin code required")
-    conn = socket.socket(socket.AF_UNIX)
-    try:
-        conn.settimeout(5)
-        conn.connect(admin)
-        request = json.dumps(payload, ensure_ascii=False).encode() + b"\n"
-        if len(request) > 4096:
-            raise HTTPException(400, "Settings request is too large")
-        conn.sendall(request)
-    except OSError as exc:
-        conn.close()
-        raise HTTPException(503, "MeLE settings service unavailable") from exc
-    except HTTPException:
-        conn.close()
-        raise
+    conn = open_settings(payload, admin, 5)
     job = dict(jobId=uuid4().hex, status="running")
     if tasks is not None:
         jobs.append(job)
@@ -101,7 +145,8 @@ def admin_operation(payload, admin, tasks=None):
         return job.copy()
     await_approval(conn, job, 110)
     if job["status"] != "success":
-        raise HTTPException(409, job.get("error", "Ubuntu could not apply the settings"))
+        raise HTTPException(403 if job.get("errorCode") == "ADMIN_CODE_REQUIRED" else 409,
+                            job.get("error", "Ubuntu could not apply the settings"))
     return job
 
 
@@ -156,18 +201,10 @@ def update_localization(request: upstream.SystemLocalizationUpdateRequest, tasks
         raise HTTPException(503, "Ubuntu localization data unavailable") from exc
     job = {"jobId": uuid4().hex, "status": "success"}
     if changes:
-        conn = socket.socket(socket.AF_UNIX)
-        try:
-            conn.settimeout(2)
-            conn.connect(admin or region.SOCKET)
-            conn.sendall(json.dumps(changes).encode() + b"\n")
-        except OSError as exc:
-            conn.close()
-            if admin:
-                raise HTTPException(503, "MeLE settings service unavailable") from exc
-            raise HTTPException(403, "SSH: sudo pins-mele region-setup — "
-                                "erneut anwenden und im Terminal bestätigen / "
-                                "apply again and confirm in the terminal") from exc
+        if admin is None:
+            conn = interactive_settings(region.SOCKET, changes, "region-setup")
+        else:
+            conn = open_settings(changes, admin, 2)
         job["status"] = "running"
         tasks.add_task(await_approval, conn, job)
     jobs.append(job)
@@ -191,23 +228,13 @@ def indi_registry():
 
 @app.post("/packages/indi3rdparty/install", dependencies=auth)
 def install_indi(request: upstream.IndiPackageInstallRequest, admin: AdminSocket = None):
-    if not admin:
+    if admin is None:
         raise HTTPException(403, "MeLE admin code required")
     package = request.assetName
     if not indi.staged(package):
         raise HTTPException(400, "Unavailable MeLE driver package")
     # The bundle defines the labels and roles. No request metadata reaches the filesystem.
-    try:
-        with socket.socket(socket.AF_UNIX) as conn:
-            conn.settimeout(5)
-            conn.connect(admin)
-            conn.sendall(json.dumps({"indiPackage": package}).encode() + b"\n")
-            result = json.loads(conn.makefile("rb").readline(4096))
-    except (OSError, ValueError) as exc:
-        raise HTTPException(503, "MeLE settings service unavailable") from exc
-    if result.get("status") != "success":
-        raise HTTPException(409, result.get("error", "INDI installation failed"))
-    return result
+    return request_settings({"indiPackage": package}, admin, 5, "INDI installation failed")
 
 
 @app.get("/packages/astap/stardatabases", dependencies=auth)
@@ -234,6 +261,8 @@ def follow_catalog(conn, job):
             while line := stream.readline(4096):
                 update = json.loads(line)
                 job.update(update, progressUpdatedAt=time.time())
+                if job["status"] == "denied":
+                    job.update(status="failed", errorCode="ADMIN_CODE_REQUIRED")
                 if job["status"] in ("success", "failed"):
                     return
     except (OSError, ValueError):
@@ -248,7 +277,7 @@ def follow_catalog(conn, job):
 def install_catalog(request: upstream.AstapStarDatabaseInstallRequest, tasks: BackgroundTasks,
                     admin: AdminSocket = None):
     global catalog_job
-    if not admin:
+    if admin is None:
         raise HTTPException(403, "MeLE admin code required")
     code = request.databaseId.upper()
     with catalog_lock:
@@ -262,14 +291,7 @@ def install_catalog(request: upstream.AstapStarDatabaseInstallRequest, tasks: Ba
             raise HTTPException(409, str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
-        conn = socket.socket(socket.AF_UNIX)
-        try:
-            conn.settimeout(3)
-            conn.connect(admin)
-            conn.sendall(json.dumps({"databaseId": code}).encode() + b"\n")
-        except OSError as exc:
-            conn.close()
-            raise HTTPException(503, "MeLE settings service unavailable") from exc
+        conn = open_settings({"databaseId": code}, admin, 3)
         catalog_job = dict(jobId=uuid4().hex, status="running", databaseId=code, startedAt=time.time(),
                            progressPhase="downloading", progressBytes=0, progressTotalBytes=item["downloadBytes"])
         jobs.append(catalog_job)
@@ -377,23 +399,14 @@ def update_status():
 
 @app.post("/updates/install", dependencies=auth, status_code=202)
 def install_update(request: dict, admin: AdminSocket = None):
-    if not admin:
+    if admin is None:
         raise HTTPException(403, "MeLE admin code required")
     if request.keys() != {"tag", "channel"} or not isinstance(request["tag"], str) or not (
         updates.version(request["tag"]) and request["channel"] in ("stable", "prerelease")
     ):
         raise HTTPException(400, "Invalid release or update channel")
-    try:
-        with socket.socket(socket.AF_UNIX) as conn:
-            conn.settimeout(12)
-            conn.connect(admin)
-            payload = {"updateTag": request["tag"], "channel": request["channel"]}
-            conn.sendall(json.dumps(payload).encode() + b"\n")
-            result = json.loads(conn.makefile("rb").readline(4096))
-    except (OSError, ValueError) as exc:
-        raise HTTPException(503, "MeLE settings service unavailable") from exc
-    if result.get("status") != "success":
-        raise HTTPException(409, result.get("error", "Could not queue the update"))
+    payload = {"updateTag": request["tag"], "channel": request["channel"]}
+    result = request_settings(payload, admin, 12, "Could not queue the update")
     return result["job"]
 
 
@@ -440,25 +453,31 @@ def hotspot():
     return network_call(wifi.hotspot_settings, network_call(wifi.device))
 
 
+def interactive_settings(path, payload, command):
+    conn = socket.socket(socket.AF_UNIX)
+    try:
+        conn.settimeout(2)
+        conn.connect(path)
+        conn.sendall(json.dumps(payload).encode() + b"\n")
+    except OSError as exc:
+        conn.close()
+        raise HTTPException(403, f"SSH: sudo pins-mele {command} — erneut anwenden und im Terminal bestätigen / "
+                                "apply again and confirm in the terminal") from exc
+    return conn
+
+
 def submit_wifi(payload, tasks=None, admin=None):
     data = network_call(wifi.validate, payload)
     interface = data.pop("interface")
     data["client_interface" if data["operation"] == "connect" else "hotspot_interface"] = interface
-    conn = socket.socket(socket.AF_UNIX)
-    try:
-        conn.settimeout(2)
-        conn.connect(admin or wifi.SOCKET)
-        conn.sendall(json.dumps(data).encode() + b"\n")
-    except OSError as exc:
-        conn.close()
-        if admin:
-            raise HTTPException(503, "MeLE settings service unavailable") from exc
-        raise HTTPException(403, "SSH: sudo pins-mele wifi-setup — im Terminal bestätigen / confirm in terminal") from exc
+    conn = (interactive_settings(wifi.SOCKET, data, "wifi-setup") if admin is None
+            else open_settings(data, admin, 2))
     job = dict(jobId=uuid4().hex, status="running")
     if tasks is None:
         await_approval(conn, job)
         if job["status"] != "success":
-            raise HTTPException(409, job.get("error", "Hotspot settings failed"))
+            raise HTTPException(403 if job.get("errorCode") == "ADMIN_CODE_REQUIRED" else 409,
+                                job.get("error", "Hotspot settings failed"))
         return dict(status="success", configured=True, message="Saved", band=data["band"],
                     channel=data["channel"], appliedToActiveHotspot=job["appliedToActiveHotspot"])
     tasks.add_task(await_approval, conn, job)

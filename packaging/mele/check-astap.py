@@ -84,17 +84,17 @@ class CatalogTests(unittest.TestCase):
             report(dict(progressPhase="downloading", progressBytes=42))
             return dict(progressPhase="complete")
 
-        with socket.socket(socket.AF_UNIX) as server:
-            address = str(self.root / "test.sock")
+        address = str(self.root / "test.sock")
+        with socket.socket(socket.AF_UNIX) as server, patch.object(mele, "SETTINGS_SOCKET", address):
             server.bind(address)
             server.listen()
             for failed in (False, True):
-                job = mele.install_catalog(request, tasks, address)
+                job = mele.install_catalog(request, tasks, True)
                 self.assertEqual(mele.latest_job(), job)
-                self.assertEqual(mele.install_catalog(request, tasks, address), job)
+                self.assertEqual(mele.install_catalog(request, tasks, True), job)
                 other = mele.upstream.AstapStarDatabaseInstallRequest(databaseId="G05")
                 with self.assertRaises(HTTPException) as busy:
-                    mele.install_catalog(other, tasks, address)
+                    mele.install_catalog(other, tasks, True)
                 self.assertEqual(busy.exception.status_code, 409)
                 with server.accept()[0] as peer, patch("astap.install", side_effect=simulate):
                     if not failed:

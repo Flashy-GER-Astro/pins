@@ -9,6 +9,7 @@ if __name__ == "__main__":
     sys.path.insert(0, "/opt/pins-mele")
 import astap
 import indi
+import protection
 import region
 import system_actions
 import updates
@@ -51,11 +52,20 @@ def serve(conn):
         line = conn.makefile("rb").readline(4097)
         if len(line) > 4096 or not line.endswith(b"\n"):
             raise ValueError("Invalid settings request")
-        payload = json.loads(line)
+        envelope = json.loads(line)
+        if (not isinstance(envelope, dict) or envelope.keys() != {"request", "adminApproved"} or
+                not isinstance(envelope["request"], dict) or type(envelope["adminApproved"]) is not bool):
+            raise ValueError("Invalid settings request")
+        payload = envelope["request"]
+        approved = envelope["adminApproved"]
         catalog = isinstance(payload, dict) and payload.keys() == {"databaseId"}
         with open(LOCK + ".astap" if catalog else LOCK, "w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            if catalog:
+            if payload.keys() == {"adminProtection"} and type(payload["adminProtection"]) is bool:
+                details = protection.set_enabled(payload["adminProtection"], approved)
+            elif protection.enabled() and not approved:
+                raise protection.CodeRequired("MeLE admin code required")
+            elif catalog:
                 def report(update):
                     conn.sendall(json.dumps(update).encode() + b"\n")
 
@@ -65,6 +75,8 @@ def serve(conn):
             result = dict(status="success", **details)
     except BlockingIOError:
         result = dict(status="failed", error="Another settings change is running")
+    except protection.CodeRequired as exc:
+        result = dict(status="denied", error=str(exc))
     except ValueError as exc:
         result = dict(status="failed", error=str(exc))
     except (OSError, subprocess.SubprocessError):

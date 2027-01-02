@@ -89,20 +89,20 @@ Beide Dienste müssen `active` melden. Öffne im lokalen Netz `http://<LAN-IP-de
 
 ### Region, WLAN und Hotspot im Browser
 
-Ab `pins-mele-system` 1.0.9 mit der zugehörigen MeLE-Weboberfläche zeigt der Installer am Ende den persönlichen **MeLE-Admin-Code** an. Bewahre ihn vertraulich auf. Falls er fehlt, zeigt `sudo pins-mele admin-code` ihn erneut an. Nach einem Update die Seite neu laden.
+Wähle zu Beginn des Assistenten unter **Höhere Sicherheit**, ob MeLE-Änderungen den Admin-Code erfordern. Unter **Einstellungen → System → Admin-Code-Schutz** kannst du die Wahl ändern. Beim Einschalten zeigt der Browser den Code einmal an. Zum Ausschalten brauchst du den aktuellen Code. Du kannst ihn lokal mit `sudo pins-mele admin-code` abrufen. Nach einem Update die Seite neu laden.
 
-Bleib über LAN verbunden. Verwende nur ein isoliertes, vertrauenswürdiges Netz. HTTP überträgt den Code und die WLAN-Kennwörter unverschlüsselt. Bei der ersten Änderung den Code im Browser eingeben. Die Freigabe gilt für dieses Gerät bis zu 15 Minuten und endet beim Neuladen. Eine SSH-Bestätigung entfällt.
+Bleib über LAN verbunden. Verwende ein isoliertes, vertrauenswürdiges Netz, da HTTP den Code und die WLAN-Kennwörter unverschlüsselt überträgt. Bei aktiviertem Schutz gilt die Browserfreigabe für dieses Gerät bis zu 15 Minuten oder bis zum Neuladen.
 
-1. In Schritt 4 des Assistenten Zeitzone, Sprache, Tastatur und WLAN-Land am Einsatzort auswählen und **Änderungen anwenden** wählen. Die lokale Tastaturbelegung gilt nach dem Neustart.
-2. In Schritt 5 bei Bedarf das WPA-Personal-Netz auswählen, Kennwort und automatische Verbindung festlegen und verbinden.
+1. Unter **Regionale Einstellungen** Zeitzone, Sprache, Tastatur und WLAN-Land am Einsatzort auswählen und **Änderungen anwenden** wählen. Die lokale Tastaturbelegung gilt nach dem Neustart.
+2. Unter **WLAN** bei Bedarf das WPA-Personal-Netz auswählen, Kennwort und automatische Verbindung festlegen und verbinden.
 3. Unter **PINS Management** auf **Field hotspot** klicken. Ein einzelner von NetworkManager verwalteter WLAN-Adapter mit AP-Unterstützung genügt. Die WLAN-Suche kann ausgeschaltet bleiben. Beim ersten Mal das Kennwort für **PINS-MeLE** (8–63 Byte), optional Band und Kanal speichern. Danach startet der Hotspot. Die WLAN-Clientverbindung auf demselben Adapter endet, LAN bleibt verfügbar.
 4. Über **Automatic fallback** zurückschalten. Der automatische Modus bleibt nach einem Neustart aktiv. Solange LAN verbunden ist, darf WLAN als getrennt erscheinen. Ohne LAN und WLAN startet der Fallback-Hotspot. Der manuelle Feldmodus gilt bis zum Neustart oder Moduswechsel.
 
 ### INDI-Geräte auswählen
 
 Im Assistenten einen vorhandenen Treiber oder zum Testen den Simulator wählen.
-Bei Bedarf nach dem Hersteller suchen und die Aktivierung mit dem MeLE-Admin-Code
-freigeben. Atik und Starlight Xpress schalten jeweils Kamera und Filterrad
+Bei Bedarf nach dem Hersteller suchen und bei aktiviertem Schutz die Aktivierung
+mit dem MeLE-Admin-Code freigeben. Atik und Starlight Xpress schalten jeweils Kamera und Filterrad
 gemeinsam frei. Auch Bee Focuser, Bresser EXOS-2 und Celestron AUX sind offline
 enthalten. Danach den Treiber in der aktualisierten Liste auswählen.
 Für Flat-Panels stehen die vorhandenen INDI-Treiber zur Verfügung.
@@ -110,14 +110,14 @@ Die Liste zeigt verfügbare Treiber an, auch wenn kein Gerät angeschlossen ist.
 
 ### ASTAP-Sternkataloge
 
-In Schritt 16 oder in den Plate-Solver-Einstellungen zeigt die Oberfläche die erkannten Kataloge an. D20 ist bei der Standardinstallation bereits vorhanden. Für eine Empfehlung Brennweite, Pixelgröße und Sensorabmessungen im Profil eintragen. Wenn ein Katalog fehlt oder unvollständig ist, den gewünschten Eintrag auswählen und die Installation mit dem Admin-Code freigeben. Der MeLE benötigt Internetzugang und den angezeigten freien Speicher. Die Installation läuft beim Wechsel zum nächsten Schritt weiter.
+Unter **Sternkarte** oder in den Plate-Solver-Einstellungen zeigt die Oberfläche die erkannten Kataloge an. D20 ist bei der Standardinstallation bereits vorhanden. Für eine Empfehlung Brennweite, Pixelgröße und Sensorabmessungen im Profil eintragen. Wenn ein Katalog fehlt oder unvollständig ist, den gewünschten Eintrag auswählen und bei aktiviertem Schutz die Installation mit dem Admin-Code freigeben. Der MeLE benötigt Internetzugang und den angezeigten freien Speicher. Die Installation läuft beim Wechsel zum nächsten Schritt weiter.
 
 ### PINS aktualisieren
 
 Im Assistenten oder unter **PINS → Upgrade** den Kanal **Stable** oder
 **Pre-Release** wählen. Die Oberfläche zeigt das zu Ubuntu passende Archiv.
 Vor der Installation laufende Aufnahmen und Sequenzen beenden und das Update
-mit dem MeLE-Admin-Code freigeben. Der Installationsverlauf erscheint nach
+bei aktiviertem Schutz mit dem MeLE-Admin-Code freigeben. Der Installationsverlauf erscheint nach
 der Wiederverbindung erneut. Für die Installation per SSH **Manuell** wählen.
 Bei Fehlern zeigt `sudo journalctl -u pins-mele-update.service` das vollständige Protokoll.
 

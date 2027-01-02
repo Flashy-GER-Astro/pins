@@ -89,12 +89,12 @@ Both services should report `active`. On the local network open `http://<MeLE-LA
 
 ### Region, Wi-Fi and hotspot in the browser
 
-With `pins-mele-system` 1.0.9 and its matching MeLE frontend, the installer displays the **MeLE admin code** at the end of an interactive installation. Keep it private. To recover it use `sudo pins-mele admin-code`. Reload the page after upgrading.
+Use **Higher security** early in the setup assistant to choose whether MeLE changes require an admin code. You can change this under **Settings → System → Admin code protection**. The browser shows the code once when you turn protection on. Turning it off requires the current code. Recover it locally with `sudo pins-mele admin-code`. Reload the page after upgrading.
 
-Stay on Ethernet. Use an isolated, trusted network because HTTP transmits the code and Wi-Fi passwords in clear text. Enter the code in the browser on the first change. Access lasts up to 15 minutes for this device and ends on reload. No SSH confirmation is needed.
+Stay on Ethernet. Use an isolated, trusted network because HTTP transmits the code and Wi-Fi passwords in clear text. With protection on, browser approval lasts up to 15 minutes for this device or until you reload the page.
 
-1. In wizard step 4 choose the time zone, locale, keyboard and actual Wi-Fi country. Click **Apply changes**. The console keyboard layout applies after reboot.
-2. In step 5 optionally choose a WPA Personal network, enter its password, select automatic connection if desired and connect.
+1. In **Regional settings**, choose the time zone, locale, keyboard and actual Wi-Fi country. Click **Apply changes**. The console keyboard layout applies after reboot.
+2. In **Wi-Fi**, optionally choose a WPA Personal network, enter its password, select automatic connection if desired and connect.
 3. In **PINS Management** select **Field hotspot**. One AP-capable Wi-Fi adapter managed by NetworkManager is enough. Wi-Fi scanning can stay off. On first use save a **PINS-MeLE** password (8–63 bytes), optionally selecting band and channel. The hotspot then starts. This disconnects the Wi-Fi client on that radio and leaves Ethernet available.
 4. Select **Automatic fallback** to switch back. Automatic mode persists across restarts. Wi-Fi may show as disconnected while Ethernet is connected. Without Ethernet or Wi-Fi the fallback hotspot starts. Manual field mode lasts until restart or a mode change.
 
@@ -102,21 +102,21 @@ Stay on Ethernet. Use an isolated, trusted network because HTTP transmits the co
 
 Select an available driver in the wizard or choose a simulator for testing.
 To enable additional drivers, search by manufacturer and enter the MeLE admin
-code. Atik and Starlight Xpress each enable both camera and filter wheel drivers.
+code if protection is on. Atik and Starlight Xpress each enable both camera and filter wheel drivers.
 Bee Focuser, Bresser EXOS-2 and Celestron AUX are also included offline.
 Choose the driver from the refreshed list. Flat panels use the existing INDI
 drivers. The list shows available drivers even when no device is connected.
 
 ### ASTAP star databases
 
-Step 16 and the plate solver settings show the detected catalogs. D20 is included in a standard installation. Enter the focal length, pixel size and sensor dimensions in the profile for a recommendation. To install a missing or incomplete catalog, select it and authorize installation with the admin code. The MeLE needs internet access and the indicated free space. You can continue to the next step while installation runs.
+**Star map** and the plate solver settings show the detected catalogs. D20 is included in a standard installation. Enter the focal length, pixel size and sensor dimensions in the profile for a recommendation. To install a missing or incomplete catalog, select it and enter the admin code if protection is on. The MeLE needs internet access and the indicated free space. You can continue to the next step while installation runs.
 
 ### Update PINS
 
 In the wizard or **PINS → Upgrade**, choose **Stable** or **Pre-Release**.
 The updater shows the archive matching Ubuntu. Stop active captures and
 sequences before starting the update and authorize it with the MeLE admin
-code. The installation log reappears after reconnecting. Choose **Manual**
+code if protection is on. The installation log reappears after reconnecting. Choose **Manual**
 to install over SSH. For the full log on failure, run
 `sudo journalctl -u pins-mele-update.service`.
 

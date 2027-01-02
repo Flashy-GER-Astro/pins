@@ -7,6 +7,12 @@ if ! id pins-mele-api >/dev/null 2>&1; then
 fi
 
 if [[ ! -s /etc/pins-mele/admin ]]; then
+  # Existing installations retain protection until an administrator turns it off.
+  if [[ ! -e /etc/pins-mele/admin && ! -e /var/lib/pins-mele/admin-protection ]]; then
+    install -d -m 755 /var/lib/pins-mele
+    printf 'off\n' > /var/lib/pins-mele/admin-protection
+    chmod 644 /var/lib/pins-mele/admin-protection
+  fi
   (umask 077; python3 -c 'import secrets; print(secrets.token_hex(10))' > /etc/pins-mele/admin)
 fi
 chmod 600 /etc/pins-mele/admin

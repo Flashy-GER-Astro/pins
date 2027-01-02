@@ -1,0 +1,123 @@
+diff --git a/src/components/setupWizard/SetupWizard.vue b/src/components/setupWizard/SetupWizard.vue
+--- a/src/components/setupWizard/SetupWizard.vue
++++ b/src/components/setupWizard/SetupWizard.vue
+@@ -77,6 +77,9 @@
+ 
+               <WizardInstanceStep v-else-if="currentStep.id === 'instance'" />
+ 
++              <MeleAdminProtection v-else-if="currentStep.id === 'adminProtection'" wizard
++                @pending="adminProtectionPending = $event" />
++
+               <WizardLocalizationStep v-else-if="currentStep.id === 'localization'" />
+ 
+               <WizardWifiStep v-else-if="currentStep.id === 'wifi'" />
+@@ -159,6 +162,7 @@
+             <button
+               v-if="currentStepIndex > 0"
+               class="tns-btn-secondary flex-1"
++              :disabled="protectionPending"
+               @click="previousStep"
+             >
+               {{ t('components.setupWizard.back') }}
+@@ -166,7 +170,7 @@
+             <button v-if="isLastStep" class="tns-btn-primary flex-1" @click="finish">
+               {{ t('components.setupWizard.finish') }}
+             </button>
+-            <button v-else class="tns-btn-primary flex-1" @click="nextStep">
++            <button v-else class="tns-btn-primary flex-1" :disabled="protectionPending" @click="nextStep">
+               {{ t('components.setupWizard.next') }}
+             </button>
+           </div>
+@@ -185,6 +189,7 @@
+ import { useSettingsStore } from '@/store/settingsStore';
+ import { apiStore } from '@/store/store';
+ import { usePinsStore } from '@/store/pinsStore';
++import MeleAdminProtection from '@/components/pins/MeleAdminProtection.vue';
+ import WizardLanguageStep from './steps/WizardLanguageStep.vue';
+ import WizardInfoStep from './steps/WizardInfoStep.vue';
+ import WizardInstanceStep from './steps/WizardInstanceStep.vue';
+@@ -233,6 +238,7 @@
+   step('language'),
+   step('info'),
+   ...(isMobile ? [step('instance')] : []),
++  ...(store.isPINS ? [step('adminProtection')] : []),
+   // Set the rig's regional defaults before Wi-Fi regulatory settings are used.
+   // These steps talk to the PINS daemon on port 8000.
+   ...(store.isPINS ? [step('localization'), step('wifi'), step('updates')] : []),
+@@ -276,6 +282,8 @@
+   return index === -1 ? 0 : index;
+ });
+ const currentStep = computed(() => steps.value[currentStepIndex.value]);
++const adminProtectionPending = ref(false);
++const protectionPending = computed(() => currentStep.value.id === 'adminProtection' && adminProtectionPending.value);
+ const isLastStep = computed(() => currentStepIndex.value === steps.value.length - 1);
+ 
+ watch(currentStepId, (id) => settingsStore.setSetupWizardStep(id));
+diff --git a/src/components/settings/SettingsSystemTab.vue b/src/components/settings/SettingsSystemTab.vue
+--- a/src/components/settings/SettingsSystemTab.vue
++++ b/src/components/settings/SettingsSystemTab.vue
+@@ -38,6 +38,8 @@
+         <SetLogLevel />
+       </div>
+     </div>
++
++    <MeleAdminProtection v-if="store.isPINS" />
+ 
+     <!-- System Controls -->
+     <div class="tns-card flex flex-col gap-2 sm:gap-3">
+@@ -109,6 +111,7 @@
+ import { apiStore } from '@/store/store';
+ import { useSettingsStore } from '@/store/settingsStore';
+ import { Capacitor } from '@capacitor/core';
++import MeleAdminProtection from '@/components/pins/MeleAdminProtection.vue';
+ import SetBeta from '@/components/settings/general/SetBeta.vue';
+ import SetDevChannel from '@/components/settings/general/SetDevChannel.vue';
+ import CheckForUpdateButton from '@/components/settings/general/CheckForUpdateButton.vue';
+diff --git a/src/services/apiPinsService.js b/src/services/apiPinsService.js
+--- a/src/services/apiPinsService.js
++++ b/src/services/apiPinsService.js
+@@ -96,6 +96,22 @@
+     }
+   },
+ 
++  getMeleAdminProtection() {
++    const { PINSDAEMON_URL } = getUrls();
++    return this._pinsDaemonGetRequest('/system/admin-protection', {
++      baseUrl: PINSDAEMON_URL,
++      timeout: 5000,
++    });
++  },
++
++  setMeleAdminProtection(enabled) {
++    const { PINSDAEMON_URL } = getUrls();
++    return this._pinsDaemonPutRequest('/system/admin-protection', { enabled }, {
++      baseUrl: PINSDAEMON_URL,
++      timeout: 5000,
++    });
++  },
++
+   setMeleClock() {
+     const { PINSDAEMON_URL } = getUrls();
+     return this._pinsDaemonPostRequest(
+diff --git a/src/locales/en.json b/src/locales/en.json
+--- a/src/locales/en.json
++++ b/src/locales/en.json
+@@ -398,6 +398,7 @@
+       "finish": "Finish",
+       "remindLater": "Remind me later",
+       "steps": {
++        "adminProtection": "Higher security",
+         "welcome": "Welcome",
+         "language": "Language",
+         "info": "Getting started",
+diff --git a/src/locales/de.json b/src/locales/de.json
+--- a/src/locales/de.json
++++ b/src/locales/de.json
+@@ -398,6 +398,7 @@
+       "finish": "Fertig",
+       "remindLater": "Später erinnern",
+       "steps": {
++        "adminProtection": "Höhere Sicherheit",
+         "welcome": "Willkommen",
+         "language": "Sprache",
+         "info": "Erste Schritte",

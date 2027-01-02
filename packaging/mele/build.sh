@@ -133,7 +133,7 @@ build_mele_system_package() {
   rm -rf "$stage"
   mkdir -p "$stage/DEBIAN" "$stage/etc/pins-mele" "$stage/usr/sbin" "$stage/usr/lib/systemd/system" "$app"
   cp -r "$work/export/app" "$app/"
-  cp packaging/mele/{mele,region,wifi,settings,astap,indi,updates,system_actions}.py "$app/"
+  cp packaging/mele/{mele,region,wifi,settings,astap,indi,updates,system_actions,protection}.py "$app/"
   # Bundled wheels must match the system interpreter's minor version.
   local python_minor
   python_minor="$(/usr/bin/python3 -c 'import sys; print(sys.version_info.minor)')"

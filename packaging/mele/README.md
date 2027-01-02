@@ -53,11 +53,14 @@ Common build options:
 
 Open Touch-N-Stars on port 5000. The backend, ninaAPI and system status service
 use 4782, 1888 and 8000 respectively. Use a trusted local network. The frontend
-uses a shared device token for status. Writes also require the device-specific
-admin code generated on installation. The unprivileged API checks its systemd
-credential and forwards changes over a group-restricted Unix socket. The
-settings helper revalidates each request and serializes changes. Older clients
-can still use the interactive approval commands. Only the MeLE build applies
+uses a shared device token. New installations can enable the device-specific
+admin code in the **Higher security** wizard step or under **Settings → System**.
+The browser shows the code when protection is enabled. Turning protection off
+requires the code. Upgraded installations keep their existing protection.
+The unprivileged API checks its systemd credential and forwards changes over
+a group-restricted Unix socket. The settings helper checks the policy again
+and serializes changes. Older clients can still use the interactive approval
+commands. Only the MeLE build applies
 `frontend.patch` to the pinned Touch-N-Stars revision before the Vue build.
 MeLE archive installations use the [GitHub updater](#github-release-updates).
 Source installations can be updated by rerunning the build. An existing Pi
@@ -65,9 +68,9 @@ daemon conflicts with this package and requires separate removal.
 
 ## Regional settings (pins-mele-system 1.0.9 or later)
 
-Keep Ethernet connected. In wizard step 4 choose the actual Wi-Fi country,
+Keep Ethernet connected. In **Regional settings** choose the actual Wi-Fi country,
 time zone, UTF-8 locale and XKB layout. Apply changes and unlock the device
-in the browser with the code shown by the installer. To recover the code
+if admin code protection is enabled. To recover the code
 use `sudo pins-mele admin-code`. Access lasts 15 minutes or until reload.
 Use an isolated network because the web interface uses HTTP.
 
@@ -124,7 +127,7 @@ With `pins-mele-system` 1.0.13 and the matching Touch-N-Stars build:
   total active swap, including Ubuntu-managed swap. Resizing needs enough
   free space to create the new file before removing the old one.
 - **Restart** and **Shut down** use the existing equipment confirmation and
-  the MeLE admin code. The settings service acknowledges the request before
+  ask for the MeLE admin code when protection is enabled. The settings service acknowledges the request before
   systemd performs it. Finish captures and park equipment first. SSH and
   the local console also support `sudo reboot` and `sudo poweroff`.
 
@@ -165,7 +168,7 @@ unknown and the existing field-of-view calculation otherwise. See the
 [ASTAP database guide](https://www.hnsky.org/astap.htm) for field coverage.
 The Raspberry Pi image keeps its own defaults.
 
-The browser requires admin approval for installation. The local helper
+When protection is enabled, installation requires the admin code. The local helper
 checks available space for both the download and extracted files plus
 32 MiB, downloads as an unprivileged user, verifies the pinned SHA-256,
 and extracts only verified packages without executing package scripts.
@@ -244,7 +247,7 @@ install a current MeLE release once using the
 build records its tag in the `pins` package.
 
 Stop captures and sequences before starting an update. Select the offered
-release, confirm the restart and unlock the MeLE admin prompt. The systemd
+release, confirm the restart and enter the admin code if protection is enabled. The systemd
 update service downloads the archive from the fixed repository, verifies
 the release and Debian package checksums, and installs the verified package
 set through APT. The progress panel and its phase log are restored after

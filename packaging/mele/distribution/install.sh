@@ -24,5 +24,5 @@ run_as_root apt-get update
 run_as_root apt-get install -y --no-install-recommends curl ca-certificates python3
 install_built_packages
 bash packaging/mele/check-installed.sh
-show_mele_admin_code
+show_mele_admin_settings
 log "PINS ready at http://$(hostname):$TNS_PORT/"

@@ -1557,9 +1557,11 @@ prepare_touch_n_stars_frontend() {
       "$ROOT_DIR/packaging/mele/astap.patch" "$ROOT_DIR/packaging/mele/indi-frontend.patch" \
       "$ROOT_DIR/packaging/mele/guiding.patch" "$ROOT_DIR/packaging/mele/updates.patch" \
       "$ROOT_DIR/packaging/mele/system.patch"
+    git -C "$tmp_dir" apply "$ROOT_DIR/packaging/mele/admin-protection.patch"
     cp packaging/mele/meleAdmin.js "$tmp_dir/src/services/"
     cp packaging/mele/MeleUpdates.vue "$tmp_dir/src/components/pins/"
     cp packaging/mele/MeleSamba.vue "$tmp_dir/src/components/pins/"
+    cp packaging/mele/MeleAdminProtection.vue "$tmp_dir/src/components/pins/"
   fi
 
   pushd "$tmp_dir" >/dev/null
@@ -2320,18 +2322,14 @@ setup_runtime_prerequisites() {
   fi
 }
 
-show_mele_admin_code() {
-  if [[ -t 1 ]]; then
-    printf 'MeLE web admin code (keep private): '
-    run_as_root /usr/sbin/pins-mele admin-code
-  else
-    log "MeLE web admin code: sudo pins-mele admin-code"
-  fi
+show_mele_admin_settings() {
+  log "MeLE admin protection: Setup Assistant or Settings > System"
+  log "Recover the admin code locally with sudo pins-mele admin-code"
 }
 
 print_summary() {
   if [[ "$PINS_PROFILE" == mele ]]; then
-    show_mele_admin_code
+    show_mele_admin_settings
   fi
   log "Build and install completed"
   echo

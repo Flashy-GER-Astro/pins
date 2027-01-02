@@ -5,6 +5,7 @@ import socket
 from tempfile import TemporaryDirectory
 from threading import Thread
 from unittest import TestCase
+from unittest.mock import patch
 
 import indi
 import mele
@@ -47,12 +48,12 @@ with TemporaryDirectory() as tmp:
         with check.assertRaises(ValueError):
             settings.dispatch({"indiPackage": invalid})
         with check.assertRaises(mele.HTTPException) as error:
-            mele.install_indi(request(assetName=invalid), "unused")
+            mele.install_indi(request(assetName=invalid), True)
         assert error.exception.status_code == 400
     assert not indi.ENABLED.exists()
 
-    with socket.socket(socket.AF_UNIX) as server:
-        address = str(root / "socket")
+    address = str(root / "socket")
+    with socket.socket(socket.AF_UNIX) as server, patch.object(mele, "SETTINGS_SOCKET", address):
         server.bind(address)
         server.listen()
 
@@ -63,7 +64,7 @@ with TemporaryDirectory() as tmp:
         for _ in range(2):
             thread = Thread(target=respond)
             thread.start()
-            reply = mele.install_indi(request(assetName="indi-atik", type="telescope", label="wrong"), address)
+            reply = mele.install_indi(request(assetName="indi-atik", type="telescope", label="wrong"), True)
             thread.join()
             assert reply["status"] == "success"
     assert not search("atik")
