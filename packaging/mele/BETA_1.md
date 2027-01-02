@@ -31,3 +31,8 @@ Use Ubuntu Server 24.04 or 26.04 LTS (`amd64`) on an Intel or AMD Mini-PC with x
 - On Ubuntu 26.04, OpenCV 4.11 omits the FFmpeg video backend. Plugins that depend on it may be affected.
 - Earlier WSL checks covered installation and simulator capture on both Ubuntu versions. Physical USB equipment, wireless transitions, cooling and cold boots still need field testing on the Mini-PC.
 - Start with simulators before connecting equipment. When reporting an issue, include the release tag, Ubuntu version, device and driver, steps to reproduce and relevant logs with credentials removed.
+
+- **P.I.N.S plugins** have not yet been tested on x64 Mini-PCs. Many are still optimized for the Raspberry Pi environment and may not work as expected or may fail to load.
+- **Touch-N-Stars (TNS) plugins** may also encounter compatibility issues, unexpected behavior or functional limitations on x64 systems.
+
+Plugin compatibility will be evaluated and improved throughout the beta phase. Feedback and detailed bug reports are highly appreciated.

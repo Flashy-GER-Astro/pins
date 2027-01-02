@@ -21,14 +21,12 @@ sudo apt install -y curl
 
 Check for Ubuntu 24.04.x or 26.04.x, `amd64` and a user other than `root`. Use the same account for upgrades. Stop on any error.
 
-For Beta 1, use INSTALL_EN.md from the release assets. The repository template points to an older version without the new browser features.
-
 ## 2. Download the archive and checksums
 
 The block selects the archive for your installed Ubuntu version. For another [release](https://github.com/Flashy-GER-Astro/pins/releases), change `tag`. Run steps 2 through 4 in the same terminal.
 
 ```bash
-tag=v1.1.2-x64
+tag=v1.2.0-x64
 . /etc/os-release
 archive="pins-${tag#v}-ubuntu${VERSION_ID}-amd64.tar.gz"
 url="https://github.com/Flashy-GER-Astro/pins/releases/download/$tag"

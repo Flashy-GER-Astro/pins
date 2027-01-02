@@ -9,7 +9,7 @@ The MeLE Quieter 3Q with an N5105 and 8 GB RAM is an example of a minimum config
 
 Ubuntu 24.04.5 and 26.04.1 passed WSL tests for installation, upgrade, restart, removal, reinstallation and simulator capture. Physical USB devices, networking, cooling and cold boot still need verification on the Mini-PC.
 
-If you have the matching archive, use the [English](distribution/INSTALL_EN.md) or [German](distribution/INSTALL_DE.md) installer guide. The installer checks the Ubuntu release and package checksums before invoking sudo. Use the same login for upgrades. Normal package removal preserves user profiles, images and local configuration.
+Download the archive for your Ubuntu version and `SHA256SUMS` from [Beta 1 (v1.2.0-x64)](https://github.com/Flashy-GER-Astro/pins/releases/tag/v1.2.0-x64). Follow the [English](distribution/INSTALL_EN.md) or [German](distribution/INSTALL_DE.md) installer guide. The installer checks the Ubuntu release and package checksums before invoking sudo. Use the same login for upgrades. Normal package removal preserves user profiles, images and local configuration.
 
 OpenCV 4.11 on Ubuntu 26.04 omits the FFmpeg video backend because FFmpeg 8 removed APIs it uses. Plugins that require this backend may be affected. OpenCV videoio and the INDI camera drivers remain enabled.
 

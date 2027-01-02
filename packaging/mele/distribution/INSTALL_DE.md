@@ -21,14 +21,12 @@ sudo apt install -y curl
 
 Erwartet werden Ubuntu 24.04.x oder 26.04.x, `amd64` und ein Benutzername ungleich `root`. Verwende für Updates dasselbe Konto. Bei einem Fehler anhalten.
 
-Für Beta 1 die INSTALL_DE.md aus den Release-Dateien verwenden. Die Vorlage im Repository verweist auf eine ältere Version ohne die neuen Browserfunktionen.
-
 ## 2. Archiv und Prüfsummen herunterladen
 
 Der Block wählt das Archiv passend zur installierten Ubuntu-Version. Für eine andere [Veröffentlichung](https://github.com/Flashy-GER-Astro/pins/releases) passe `tag` an. Führe die Schritte 2 bis 4 im selben Terminal aus.
 
 ```bash
-tag=v1.1.2-x64
+tag=v1.2.0-x64
 . /etc/os-release
 archive="pins-${tag#v}-ubuntu${VERSION_ID}-amd64.tar.gz"
 url="https://github.com/Flashy-GER-Astro/pins/releases/download/$tag"

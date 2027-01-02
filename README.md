@@ -16,7 +16,9 @@ PI.N.S. aims to bring the powerful features of N.I.N.A. to Linux users.
 
 The x64 profile (`PINS_PROFILE=mele`) targets Intel and AMD Mini-PCs running **Ubuntu Server 24.04 and 26.04 LTS (`amd64`)** alongside the Raspberry Pi build (`linux-arm64`). WSL tests cover installation, service restarts and INDI simulator capture on both releases. Physical hardware tests are pending.
 
-The minimum target is an x86-64-v2 processor with Intel Celeron N5105 performance. We recommend an Intel N100 or faster, or a comparable AMD processor. See the [Beta 1 release notes](packaging/mele/BETA_1.md).
+The minimum target is an x86-64-v2 processor with Intel Celeron N5105 performance. We recommend an Intel N100 or faster, or a comparable AMD processor.
+
+**[Download Beta 1 (v1.2.0-x64)](https://github.com/Flashy-GER-Astro/pins/releases/tag/v1.2.0-x64)** · [Release notes and known limitations](packaging/mele/BETA_1.md)
 
 This fork is not affiliated with the original N.I.N.A. authors. Please see [N.I.N.A.](https://github.com/Isbeorn/N.I.N.A.) for the official Windows version.
 
@@ -24,7 +26,7 @@ This fork is not affiliated with the original N.I.N.A. authors. Please see [N.I.
 
 ## 🛠️ Building & Platform Guides
 
-- Mini-PC installation from a matching binary archive, when available — [English](packaging/mele/distribution/INSTALL_EN.md) · [Deutsch](packaging/mele/distribution/INSTALL_DE.md).
+- Install Beta 1 on a Mini-PC — [English](packaging/mele/distribution/INSTALL_EN.md) · [Deutsch](packaging/mele/distribution/INSTALL_DE.md).
 
 - [BUILD_PINS.md](BUILD_PINS.md) — Automated Ubuntu 24.04 or 26.04 x64 (`amd64`) builds (`build-and-install-pins-x64.sh`) and manual Raspberry Pi (`linux-arm64`) packaging.
 - [packaging/mele/README.md](packaging/mele/README.md) — Quick reference for the Mini-PC Ubuntu 24.04 or 26.04 `amd64` profile (build options, drivers/USB, networking, Samba, checks).
